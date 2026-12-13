@@ -1,0 +1,131 @@
+# API guide
+
+The machine-readable contract is [`openapi.json`](./openapi.json) (OpenAPI 3.1),
+generated from `src/openapi.ts` with `npm run openapi:export` and served by the
+Worker:
+
+- `GET /openapi.json` — the document (disabled in production by default)
+- `GET /docs` — Swagger UI
+
+Base URL: `https://api.gasytopup.mg` (local: `http://localhost:8787`).
+All request and response bodies are JSON. Money is always an integer number of
+Ariary (`amountMga`, `priceMga`, `totalMga`). IDs are UUIDs. Timestamps are
+ISO 8601 UTC strings.
+
+## Error format
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "playerId is required",
+    "details": null,
+    "requestId": "a1b2c3"
+  }
+}
+```
+
+| HTTP | `code` | Meaning |
+| --- | --- | --- |
+| 400 | `VALIDATION_ERROR` | Zod validation failed |
+| 401 | `UNAUTHENTICATED` | Missing/invalid/expired token or webhook secret |
+| 402 | `MEMBERSHIP_REQUIRED` | No active membership / plan does not allow the game |
+| 403 | `FORBIDDEN` / `GAME_NOT_ALLOWED` | Disabled account, game outside the selection |
+| 404 | `NOT_FOUND` | Resource does not exist (or is not yours) |
+| 409 | `CONFLICT` | State prevents the action (already paid, selection used…) |
+| 422 | `PLAYER_NOT_FOUND` | Supplier rejected the player ID |
+| 429 | `RATE_LIMITED` | Slow down; `Retry-After` header |
+| 502 | `UPSTREAM_ERROR` | Supplier unavailable; safe to retry later |
+
+Every response carries `X-Request-Id`; quote it in support requests.
+
+## Typical customer journey
+
+```http
+POST /v1/auth/register
+{ "email": "a@b.mg", "password": "…", "fullName": "…", "phone": "0341234567" }
+→ 201 { customer, accessToken, refreshToken, ... }
+
+POST /v1/me/membership/trial          # Premium, once
+Authorization: Bearer <accessToken>
+
+POST /v1/player/verify
+{ "productId": "<uuid>", "playerId": "123456789", "requirements": {} }
+→ 200 { player: { playerName, region, cached } }
+
+POST /v1/orders
+{ "productId": "<uuid>", "playerId": "123456789", "idempotencyKey": "<uuid>" }
+→ 201 {
+    order: { id, orderNumber, status: "AWAITING_PAYMENT", totalMga, expiresAt },
+    payment: { reference: "GT-7K4M2Q", amountMga, expiresAt },
+    instructions: { number, accountName, reference, steps }
+  }
+```
+
+The customer transfers the exact amount with the reference, the backend
+confirms and delivers on its own. Poll `GET /v1/orders/{id}` for status and
+timeline.
+
+Authentication: send `Authorization: Bearer <accessToken>` on every customer
+and admin call. Refresh with `POST /v1/auth/refresh` and rotate the refresh
+token; `POST /v1/auth/logout` revokes it.
+
+## Route groups
+
+| Prefix | Auth | Purpose |
+| --- | --- | --- |
+| `GET /v1/health` | none | Liveness (`?deep=1` also checks the database) |
+| `GET /v1/games`, `/v1/games/{code}`, `/v1/plans`, `/v1/payment-details` | none | Catalogue and payment screen data |
+| `POST /v1/auth/register|login|refresh|logout` | none | Customer sessions |
+| `POST /v1/auth/password/forgot|reset`, `/verify-email` | none | Account recovery |
+| `POST /v1/auth/admin/login`, `/admin/refresh` | none | Admin sessions |
+| `/v1/me*` | customer | Profile, membership, trial, checkout, selection, cancel |
+| `/v1/player/verify` | customer | Supplier player-ID check (cached) |
+| `/v1/orders*` | customer | Create, list, detail, cancel |
+| `POST /v1/webhooks/macrodroid` | shared secret | Orange Money / MVola SMS |
+| `POST /v1/webhooks/shop2topup` | HMAC signature | Supplier status events |
+| `/v1/admin/*` | admin | Back-office (see `docs/OPERATIONS.md`) |
+
+## Admin endpoints (summary)
+
+| Endpoint | Use |
+| --- | --- |
+| `GET /v1/admin/overview` | Dashboard, alerts, supplier wallet |
+| `GET /v1/admin/reports/revenue`, `/profit` | Daily series (`?days=30`) |
+| `GET/PATCH /v1/admin/customers/:id` | Profile, suspend/reactivate |
+| `GET /v1/admin/orders`, `/:id` | Orders with supplier transaction + timeline |
+| `POST /v1/admin/orders/:id/reconcile` | Poll the supplier now |
+| `POST /v1/admin/orders/:id/retry` | Retry delivery (same supplier UUID) |
+| `POST /v1/admin/orders/:id/refund` | Record a refund |
+| `GET /v1/admin/payments` | Payments with filters |
+| `POST /v1/admin/payments/:id/confirm` | Manual confirmation (SMS lost) |
+| `POST /v1/admin/payments/:id/reject` | Refuse a pending payment |
+| `GET /v1/admin/payment-events` | SMS events incl. unmatched |
+| `POST /v1/admin/payment-events/:id/match` | Attach an SMS to a payment |
+| `GET /v1/admin/supplier-transactions` | Supplier state |
+| `GET /v1/admin/supplier/account` | Wallet balance |
+| `POST /v1/admin/catalog/sync` | Import catalogue, recompute prices |
+| `GET/PATCH /v1/admin/games`, `/products`, `/plans` | Catalogue and pricing |
+| `GET/PUT /v1/admin/settings` | FX rate, margin, Orange Money number |
+| `GET /v1/admin/subscriptions`, `/:id/selections` | Memberships |
+| `GET /v1/admin/audit-logs` | Audit trail |
+| `POST /v1/admin/totp/setup|enable|disable` | Admin 2FA |
+
+## Status enums
+
+- Order: `AWAITING_PAYMENT`, `PAYMENT_REVIEW`, `PAID`, `SUBMITTING`,
+  `SUBMITTED`, `DELIVERED`, `DELIVERY_FAILED`, `REVIEW_REQUIRED`, `REFUNDED`,
+  `CANCELED`, `EXPIRED`
+- Payment: `PENDING`, `CONFIRMED`, `REJECTED`, `EXPIRED`, `REFUNDED`
+- Payment event: `MATCHED`, `UNMATCHED`, `AMBIGUOUS`, `AMOUNT_MISMATCH`,
+  `IGNORED`
+- Supplier transaction: `CREATING`, `PENDING`, `COMPLETED`, `REFUNDED`,
+  `PARTIAL`, `FAILED`, `UNCERTAIN`, `REVIEW_REQUIRED`
+
+## Idempotency
+
+- `POST /v1/orders` accepts an optional `idempotencyKey`; repeating it returns
+  the same order with `reused: true` and HTTP 200.
+- Webhooks return 200 for duplicates by design.
+- Admin actions that change state are guarded by compare-and-set; repeating a
+  confirm/retry is safe.

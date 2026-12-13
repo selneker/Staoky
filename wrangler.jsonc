@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gasy-topup-api",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "triggers": {
+    "crons": ["*/5 * * * *", "0 3 * * *"]
+  },
+  "vars": {
+    "ENVIRONMENT": "development",
+    "INTEGRATIONS_MODE": "fake",
+    "S2U_BASE_URL": "https://shop2topup.com/api/endpoints/v1",
+    "PUBLIC_BASE_URL": "http://localhost:8787",
+    "CORS_ORIGINS": "http://localhost:3000",
+    "ENABLE_API_DOCS": "true"
+  },
+  "env": {
+    "production": {
+      "vars": {
+        "ENVIRONMENT": "production",
+        "INTEGRATIONS_MODE": "live",
+        "S2U_BASE_URL": "https://shop2topup.com/api/endpoints/v1",
+        "PUBLIC_BASE_URL": "https://api.gasytopup.mg",
+        "CORS_ORIGINS": "https://gasytopup.mg,https://www.gasytopup.mg",
+        "ENABLE_API_DOCS": "false"
+      }
+    }
+  }
+}

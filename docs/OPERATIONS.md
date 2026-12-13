@@ -1,0 +1,247 @@
+# Operations runbook
+
+Everything here is done through the admin API (`/v1/admin/*`, Bearer token) or
+the database, never by editing the Worker. The admin frontend is a separate
+project; the endpoints below are the contract it uses.
+
+## 1. Daily checks (5 minutes)
+
+1. `GET /v1/admin/overview`
+   - `payments.revenueTodayMga`, `orders` counts by status
+   - `alerts`: pending payments, orders in `REVIEW_REQUIRED`, unmatched SMS
+   - `supplier.account.wallet` — keep enough balance; a zero wallet stops
+     deliveries (`INSUFFICIENT_BALANCE`)
+2. `GET /v1/admin/payment-events?status=UNMATCHED`
+   - Each row is a real transfer that could not be attached to a payment.
+3. `GET /v1/admin/orders?status=REVIEW_REQUIRED`
+4. `GET /v1/admin/supplier-transactions?status=UNCERTAIN`
+5. Cloudflare Workers logs: any `cron.step_failed`, `sms.unparsed`,
+   `s2u.webhook_bad_signature`.
+
+## 2. Payment states
+
+| Status | Meaning | Action |
+| --- | --- | --- |
+| `PENDING` | Waiting for an Orange Money transfer | Nothing; expires automatically |
+| `CONFIRMED` | Money received and applied | — |
+| `REJECTED` | Admin refused it (fraud, wrong payer) | Contact the customer |
+| `EXPIRED` | Paid too late / never paid | If money arrives later, confirm manually and refund or fulfil |
+| `REFUNDED` | Money returned outside the system | Recorded for accounting |
+
+### 2.1 Unmatched SMS (`payment_events.status = UNMATCHED`)
+
+Usually the customer wrote no reference and the phone/amount did not match. A
+late transfer **with** our reference is matched automatically, but the order is
+moved to `REVIEW_REQUIRED` (`PAYMENT_AFTER_EXPIRY`) instead of being delivered;
+refund it or re-order after telling the customer.
+
+1. Open the event: it contains payer number, amount, transaction ref and the
+   raw message (retained for `PAYMENT_EVENT_RETENTION_DAYS`).
+2. Find the intended payment: `GET /v1/admin/payments?status=PENDING&search=<reference>`
+   or search by customer.
+3. Attach it:
+   `POST /v1/admin/payment-events/{eventId}/match` with `{ "paymentId": "…" }`.
+   The service re-checks the amount; a mismatch is refused unless the payment
+   is confirmed manually.
+4. If no payment matches at all (a transfer that is not ours, a test, a
+   duplicate), leave it `UNMATCHED` and note it; it will be redacted after the
+   retention window.
+
+### 2.2 Ambiguous SMS (`payment_events.status = AMBIGUOUS`)
+
+Several pending payments could match (same payer, same amount). Never guess:
+inspect `payment_events.raw_payload` / the customer's message, then match
+manually as above. If two customers paid the same amount, the transaction ref
+or the transfer time usually disambiguates.
+
+### 2.3 Amount mismatch (`AMOUNT_MISMATCH`)
+
+The reference matched but the amount is wrong (partial payment, fees). The
+payment stays `PENDING`; nothing is delivered. Ask the customer to send the
+difference or perform a full refund. Do **not** confirm a lower amount: the
+price includes the cost and the margin.
+
+### 2.4 Manual confirmation (SMS lost, phone offline)
+
+`POST /v1/admin/payments/{paymentId}/confirm`
+
+```json
+{
+  "reason": "Orange Money statement line 2026-12-13 10:22, 42000 Ar",
+  "amountMga": 42000,
+  "payerNumber": "0341234567",
+  "providerTxRef": "PP261213.1022.1234"
+}
+```
+
+Only do this after seeing the money in the Orange Money statement. The service
+applies the effect and triggers delivery; the reason is written to the audit
+log and the match reason is stored on the payment.
+
+### 2.5 Overpayment
+
+The tolerance is `PAYMENT_OVERPAY_TOLERANCE_MGA` (default `0`: exact amount
+only). If a customer overpays by a small amount and you want to accept it,
+raise the tolerance temporarily in the Worker config, or confirm manually with
+the real amount. Refund the difference outside the system.
+
+## 3. Order states
+
+| Status | Meaning | Action |
+| --- | --- | --- |
+| `AWAITING_PAYMENT` | Created, no money yet | Expires on its own |
+| `PAYMENT_REVIEW` | Payment needs a human decision | See §2 |
+| `PAID` | Money confirmed, not sent yet | Cron submits within 5 min; `POST /orders/{id}/retry` if stuck |
+| `SUBMITTING` | Request in flight | Wait; cron reconciles |
+| `SUBMITTED` | Supplier accepted, pending delivery | Cron polls; nothing to do |
+| `DELIVERED` | Supplier completed | — |
+| `DELIVERY_FAILED` | Retryable supplier error | `POST /orders/{id}/retry` (same UUID, no duplicate) |
+| `REVIEW_REQUIRED` | Needs a human | See §4 |
+| `REFUNDED` | Money returned | — |
+| `CANCELED` / `EXPIRED` | Closed before payment | — |
+
+### 3.1 Force a status refresh
+
+`POST /v1/admin/orders/{id}/reconcile` → calls `GET /orders/:supplierReference`
+immediately (the cron also does it every 5 minutes, but respects a 60 s
+per-order poll interval). Safe to call repeatedly: it never creates an order.
+
+### 3.2 Retry a failed delivery
+
+`POST /v1/admin/orders/{id}/retry` — only for `PAID` or `DELIVERY_FAILED`.
+It reuses `orders.supplier_reference`, so Shop2Topup either creates the order
+once or answers `DUPLICATE_ORDER`, in which case the existing order is adopted.
+Never create a supplier order by hand with a new id.
+
+## 4. `REVIEW_REQUIRED` playbook
+
+The order detail (`GET /v1/admin/orders/{id}`) shows `failureCode`,
+`failureMessage`, the supplier transaction payloads and the timeline.
+
+| Code | Meaning | Resolution |
+| --- | --- | --- |
+| `PLAYER_NOT_FOUND` / `INVALID_PLAYER_ID` | Player ID rejected at delivery time | Contact the customer, refund, ask for a correct ID |
+| `INVALID_REQUIREMENTS` | Missing/invalid extra field (server, zone…) | Refund or collect the field and retry manually |
+| `REGION_MISMATCH` | Product not available for the player's region | Refund |
+| `OUT_OF_STOCK` / `PRODUCT_UNAVAILABLE` | Supplier removed the item | Refund; disable the product in the admin API |
+| `PRICE_INCREASED` | Supplier raised the price above our snapshot | Refund, or re-order at the new price after telling the customer |
+| `INSUFFICIENT_BALANCE` | Our Shop2Topup wallet is empty | Top up the supplier wallet, then retry |
+| `DUPLICATE_ORDER` unresolved | Could not fetch the existing order | Check the supplier dashboard before doing anything |
+| `PRODUCT_MISSING` | Local product row disappeared | Restore the product or refund |
+
+Always record the outcome: refund via `POST /v1/admin/orders/{id}/refund`, then
+close the case in your notes. The refund endpoint records the amount and reason
+and moves the order to `REFUNDED`; the actual Orange Money transfer back to the
+customer is done manually.
+
+## 5. Refunds
+
+- **Order refund**: `POST /v1/admin/orders/{id}/refund`
+  `{ "reason": "Supplier out of stock", "amountMga": 4200 }` (amount optional,
+  defaults to the order total). This only records the refund; send the money
+  through Orange Money and keep the transaction id in your notes.
+- **Partial refund**: pass `amountMga`. The order still moves to `REFUNDED`;
+  use the reason to keep the accounting clear.
+- **Supplier-side refund**: when Shop2Topup reports `refunded` or `partial`, a
+  `refunds` row is created automatically with status `PENDING`. Process it,
+  then treat it as above.
+
+## 6. Membership operations
+
+- Plans and prices: `GET /v1/admin/plans`, `PATCH /v1/admin/plans/{id}`.
+  Prices are in MGA; `priceUsd` is informational.
+- Subscriptions: `GET /v1/admin/subscriptions`,
+  `GET /v1/admin/subscriptions/{id}/selections`.
+- The Premium trial is once per customer (`customers.trial_used_at`). Do not
+  reset it except for a verified support case, and note why.
+- Cancellation at period end is customer-driven; expiry is applied by the
+  five-minute cron.
+
+## 7. Catalogue and pricing
+
+- Daily sync at 03:00 (`0 3 * * *`), or manually:
+  `POST /v1/admin/catalog/sync`.
+- The formula is `priceMga = ceil(costUsd × FX_USD_MGA) + TOPUP_MARGIN_MGA`.
+  A manual price is never lowered below `cost + margin` by order creation; the
+  price guard takes the maximum.
+- FX rate, margin and the Orange Money number can be changed without a deploy:
+  `PUT /v1/admin/settings` (`fx_usd_mga`, `topup_margin_mga`,
+  `orange_money_number`, `orange_money_name`). Database values win over the
+  Worker environment.
+- Disable a product with `PATCH /v1/admin/products/{id}` `{ "isActive": false }`.
+  Disable a game with `PATCH /v1/admin/games/{id}`.
+
+## 8. Retention and data
+
+- `payment_events.raw_payload` is redacted after
+  `PAYMENT_EVENT_RETENTION_DAYS` (default 30) by the cron; the structured
+  fields (amount, ref, status) stay for accounting.
+- `webhook_events` applied rows older than 30 days are deleted.
+- `player_checks` rows are reused as a cache for
+  `PLAYER_CHECK_CACHE_TTL_SECONDS` (default 24 h).
+- Neon point-in-time restore is the backup mechanism; confirm the window on
+  your plan before launch (7 days on typical paid plans).
+
+## 9. Incident scenarios
+
+### Supplier outage
+
+Orders stay `SUBMITTED` (or `DELIVERY_FAILED` on retryable errors). Money has
+already been taken: communicate a delay, keep the cron running. Do not refund
+in bulk until the supplier dashboard confirms nothing was delivered, otherwise
+you may deliver *and* refund.
+
+### Phone offline / MacroDroid broken
+
+Payments stay `PENDING` and expire. Customers will complain. Confirm manually
+from the Orange Money statement (§2.4), then fix the phone. Consider a second
+phone with the same SIM-forwarding macro as backup.
+
+### Wrong number in payment instructions
+
+Fix it immediately with `PUT /v1/admin/settings` (`orange_money_number`).
+Payments sent to the old number must be confirmed manually.
+
+### Duplicate payment for one order
+
+Only one `PENDING` payment can exist per order, but a customer can send twice.
+The second SMS arrives after the first is confirmed: it will not match
+(no pending payment) and appears `UNMATCHED`. Identify it, refund the duplicate.
+
+### Price changed while an order awaits payment
+
+The order keeps its price snapshot and `expected_unit_price`. The supplier may
+answer `PRICE_INCREASED`; resolve as in §4.
+
+## 10. Admin access and 2FA
+
+1. `npm run admin:create` (or insert a row) → password.
+2. `POST /v1/auth/admin/login` → access + refresh token.
+3. `POST /v1/admin/totp/setup` → secret + `otpauth://` URL; scan it.
+4. `POST /v1/admin/totp/enable` with a current code.
+5. Subsequent logins require `totpCode`.
+
+The TOTP secret is encrypted with `AUTH_ENCRYPTION_KEY` (AES-GCM). Losing that
+key locks every admin out of 2FA; rotate it only with a planned reset (disable
+2FA first, rotate, re-enroll). Refresh tokens are stored hashed and rotate on
+every use; revoke a lost device by deleting its `sessions` row.
+
+## 11. Runbook for a stuck order (decision tree)
+
+```
+Order stuck?
+├── status AWAITING_PAYMENT
+│   ├── Payment PENDING & money visible in statement → confirm manually (§2.4)
+│   └── No money → let it expire; customer restarts
+├── status PAID for > 10 min
+│   └── POST /orders/{id}/retry → read outcome
+├── status SUBMITTING / SUBMITTED
+│   └── POST /orders/{id}/reconcile → supplier status decides
+├── status DELIVERY_FAILED
+│   └── POST /orders/{id}/retry (same UUID)
+└── status REVIEW_REQUIRED
+    └── Read failureCode → §4 table → refund or fix and retry
+```
+
+When in doubt, reconcile before retrying, and never give the supplier a new
+order id for an order that may already exist.
