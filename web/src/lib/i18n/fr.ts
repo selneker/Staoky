@@ -144,3 +144,8 @@ export const fr = {
     action: 'Voir les jeux',
   },
 } as const;
+
+/** French keeps 1 singular: the count picks the template, and `fill` writes it in. */
+export function packLabel(count: number): string {
+  return count === 1 ? fr.games.pack : fill(fr.games.packs, { count });
+}

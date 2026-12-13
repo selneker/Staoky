@@ -1,5 +1,5 @@
 import { formatMga } from '../lib/format';
-import { fill, fr } from '../lib/i18n/fr';
+import { fr, packLabel } from '../lib/i18n/fr';
 import type { GameSummary } from '../lib/api/types';
 import s from './GameCard.module.css';
 
@@ -33,7 +33,7 @@ export function GameCard({ game, imageUrl = game.imageUrl }: Props) {
       <p className={[s.desc, 'ts-body-sm'].join(' ')}>
         {game.productCount === 0
           ? fr.games.none
-          : `${fill(fr.games.pack, { count: game.productCount }).replace(/^1 pack$/, '1 pack')} · ${fr.games.from} ${game.minPriceMga === null ? '—' : formatMga(game.minPriceMga)}`}
+          : `${packLabel(game.productCount)} · ${fr.games.from} ${game.minPriceMga === null ? '—' : formatMga(game.minPriceMga)}`}
       </p>
     </a>
   );

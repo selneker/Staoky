@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { formatMga } from '../src/lib/format';
-import { fill, fr } from '../src/lib/i18n/fr';
+import { fill, fr, packLabel } from '../src/lib/i18n/fr';
+import { api } from '../src/lib/api/client';
 import { matches } from '../src/components/GamesExplorer';
 import type { GameSummary } from '../src/lib/api/types';
 
@@ -36,6 +37,53 @@ describe('matches', () => {
     expect(matches(game, '  legends ')).toBe(true);
     expect(matches(game, 'LÉGENDS')).toBe(true);
     expect(matches(game, 'pubg')).toBe(false);
+  });
+});
+
+describe('packLabel', () => {
+  it('keeps the singular for one pack and counts the others', () => {
+    expect(packLabel(1)).toBe('1 pack');
+    expect(packLabel(12)).toBe('12 packs');
+  });
+});
+
+describe('api', () => {
+  const withFetch = async (response: Response, run: () => Promise<void>) => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => response) as typeof fetch;
+    try {
+      await run();
+    } finally {
+      globalThis.fetch = original;
+    }
+  };
+
+  it('reads the code, the request id and Retry-After from the envelope', async () => {
+    await withFetch(
+      new Response('{"error":{"code":"RATE_LIMITED","message":"Slow down","requestId":"req_1"}}', {
+        status: 429,
+        headers: { 'content-type': 'application/json', 'retry-after': '60' },
+      }),
+      async () => {
+        const result = await api('/v1/games');
+        expect(result.ok).toBe(false);
+        if (result.ok) return;
+        expect(result.error.code).toBe('RATE_LIMITED');
+        expect(result.error.requestId).toBe('req_1');
+        expect(result.error.retryAfter).toBe(60);
+      },
+    );
+  });
+
+  it('never throws on an error body that is not our envelope', async () => {
+    await withFetch(new Response('{"message":"bad gateway"}', { status: 502 }), async () => {
+      const result = await api('/v1/games');
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.error.code).toBe('UNKNOWN');
+      expect(result.error.status).toBe(502);
+      expect(result.error.requestId).toBeNull();
+    });
   });
 });
 

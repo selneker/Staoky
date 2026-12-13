@@ -11,8 +11,15 @@ npm test
 npm run build
 ```
 
-`PUBLIC_API_BASE_URL` sets the API origin (default `http://localhost:8787`):
-a `.env` file locally, a Worker variable in production.
+`PUBLIC_API_BASE_URL` sets the API origin and is **baked in at build time**
+(default `http://localhost:8787`), in the CSP and in every fetch:
+
+```sh
+PUBLIC_API_BASE_URL=https://api.staoky.fondeo.store npm run build
+```
+
+A variable set on the Worker at run time is **not** read: `npm run build` warns when
+the variable is missing, and the resulting bundle would point at localhost.
 
 Pages: `/` (sign-in hero, plans, how it works, games, FAQ), `/games`,
 `/games/[code]` (read-only for now), `/sign-in` and `/legal` (placeholders),

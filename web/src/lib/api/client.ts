@@ -62,19 +62,20 @@ export async function api<T>(path: string, { method = 'GET', body, signal }: Opt
 
   if (response.ok) return { ok: true, data: parsed as T };
 
+  // A proxy or an HTML error page can answer JSON without our envelope: never throw here.
   const envelope = parsed as ApiErrorBody | null;
-  const requestId = response.headers.get('x-request-id') ?? envelope?.error.requestId ?? null;
+  const requestId = response.headers.get('x-request-id') ?? envelope?.error?.requestId ?? null;
   const retryHeader = response.headers.get('retry-after');
   const retryAfter = retryHeader !== null && /^\d+$/.test(retryHeader) ? Number(retryHeader) : null;
   return {
     ok: false,
     error: new ApiFailure({
-      code: envelope?.error.code ?? (response.status === 404 ? 'NOT_FOUND' : 'UNKNOWN'),
+      code: envelope?.error?.code ?? (response.status === 404 ? 'NOT_FOUND' : 'UNKNOWN'),
       status: response.status,
-      message: envelope?.error.message ?? `HTTP ${response.status}`,
+      message: envelope?.error?.message ?? `HTTP ${response.status}`,
       requestId,
       retryAfter,
-      details: envelope?.error.details,
+      details: envelope?.error?.details,
     }),
   };
 }
