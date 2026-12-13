@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import { and, desc, eq, ilike, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  adminUsers,
   customers,
   gameProducts,
   games,
@@ -17,8 +16,6 @@ import {
   auditLogs,
 } from '../db/schema';
 import { AppError } from '../lib/errors';
-import { decryptSecret, encryptSecret, verifyPassword } from '../lib/crypto';
-import { generateTotpSecret, otpauthUrl, verifyTotp } from '../lib/totp';
 import { pageArgs, paginated } from '../lib/pagination';
 import { parseJson, parseQuery } from '../lib/validate';
 import { currentAdmin, rateLimit, requireAdmin } from '../middleware/app';
@@ -61,73 +58,6 @@ function adminMeta(c: { req: { header: (name: string) => string | undefined } },
 }
 
 routes.get('/me', (c) => c.json({ admin: currentAdmin(c) }));
-
-/* ───────────────────────── two-factor ───────────────────────── */
-
-routes.post('/totp/setup', async (c) => {
-  const admin = currentAdmin(c);
-  const config = c.get('config');
-  if (!config.authEncryptionKey) throw new AppError('INTERNAL_ERROR', 'AUTH_ENCRYPTION_KEY is not configured');
-  const secret = generateTotpSecret();
-  await c
-    .get('db')
-    .update(adminUsers)
-    .set({ totpSecret: await encryptSecret(secret, config.authEncryptionKey), totpConfirmedAt: null, updatedAt: new Date() })
-    .where(eq(adminUsers.id, admin.id));
-  return c.json({
-    secret,
-    otpauthUrl: otpauthUrl({ secret, account: admin.email, issuer: 'GasyTopup' }),
-    next: 'POST /v1/admin/totp/enable with a code from the authenticator app',
-  });
-});
-
-routes.post('/totp/enable', async (c) => {
-  const admin = currentAdmin(c);
-  const config = c.get('config');
-  if (!config.authEncryptionKey) throw new AppError('INTERNAL_ERROR', 'AUTH_ENCRYPTION_KEY is not configured');
-  const body = await parseJson(c.req.raw, z.object({ code: z.string().trim().length(6) }));
-  const [row] = await c.get('db').select().from(adminUsers).where(eq(adminUsers.id, admin.id)).limit(1);
-  if (!row?.totpSecret) throw new AppError('CONFLICT', 'Start the setup first');
-  const secret = await decryptSecret(row.totpSecret, config.authEncryptionKey);
-  if (!(await verifyTotp(secret, body.code))) throw new AppError('UNAUTHENTICATED', 'Invalid code');
-  await c
-    .get('db')
-    .update(adminUsers)
-    .set({ totpConfirmedAt: new Date(), updatedAt: new Date() })
-    .where(eq(adminUsers.id, admin.id));
-  await audit(c.get('db'), {
-    ...adminMeta(c, c.get('requestId')),
-    actorId: admin.id,
-    action: 'admin.totp_enabled',
-    targetType: 'admin',
-    targetId: admin.id,
-  });
-  return c.json({ status: 'enabled' });
-});
-
-routes.post('/totp/disable', async (c) => {
-  const admin = currentAdmin(c);
-  const body = await parseJson(c.req.raw, z.object({ password: z.string().min(1).max(200) }));
-  const [row] = await c.get('db').select().from(adminUsers).where(eq(adminUsers.id, admin.id)).limit(1);
-  if (!row) throw AppError.notFound('Admin', admin.id);
-  if (!(await verifyPassword(body.password, row.passwordHash))) {
-    throw new AppError('UNAUTHENTICATED', 'Invalid password');
-  }
-  await c
-    .get('db')
-    .update(adminUsers)
-    .set({ totpSecret: null, totpConfirmedAt: null, updatedAt: new Date() })
-    .where(eq(adminUsers.id, admin.id));
-  await audit(c.get('db'), {
-    ...adminMeta(c, c.get('requestId')),
-    actorId: admin.id,
-    action: 'admin.totp_disabled',
-    targetType: 'admin',
-    targetId: admin.id,
-  });
-  return c.json({ status: 'disabled' });
-});
-
 
 routes.get('/overview', async (c) => {
   const dashboard = await getDashboard({ db: c.get('db'), config: c.get('config') });

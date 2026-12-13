@@ -27,7 +27,7 @@ const TABLES = [
   'player_checks',
   'subscription_game_selections',
   'subscriptions',
-  'auth_tokens',
+  'auth_challenges',
   'sessions',
   'audit_logs',
   'customers',

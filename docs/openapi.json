@@ -1,17 +1,17 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "GasyTopup API",
+    "title": "Staoky API",
     "version": "1.0.0",
-    "description": "Backend for a gaming top-up shop in Madagascar: memberships, player verification, Orange Money payments received by SMS, automatic Shop2Topup delivery, and a private admin API.",
+    "description": "Backend for Staoky, a gaming top-up shop in Madagascar: passwordless accounts, memberships, player verification, Orange Money payments received by SMS, automatic Shop2Topup delivery, and a private admin API.",
     "contact": {
-      "name": "GasyTopup",
-      "url": "https://api.gasytopup.mg"
+      "name": "Staoky",
+      "url": "https://api.staoky.fondeo.store"
     }
   },
   "servers": [
     {
-      "url": "https://api.gasytopup.mg"
+      "url": "https://api.staoky.fondeo.store"
     }
   ],
   "tags": [
@@ -21,7 +21,7 @@
     },
     {
       "name": "Auth",
-      "description": "Customer and admin authentication"
+      "description": "Passwordless customer authentication (email OTP and magic link)"
     },
     {
       "name": "Customer",
@@ -37,15 +37,21 @@
     },
     {
       "name": "Admin",
-      "description": "Private back-office (bearer token)"
+      "description": "Private back-office (session cookie or bearer token)"
     }
   ],
   "components": {
     "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "staoky_session",
+        "description": "HttpOnly session cookie set by /v1/auth/verify. The admin back-office uses `staoky_admin_session`."
+      },
       "bearerAuth": {
         "type": "http",
         "scheme": "bearer",
-        "bearerFormat": "JWT"
+        "description": "The same opaque session token, for API clients that cannot hold cookies."
       }
     },
     "schemas": {
@@ -91,24 +97,10 @@
           }
         }
       },
-      "Tokens": {
+      "Session": {
         "type": "object",
-        "required": [
-          "accessToken",
-          "refreshToken"
-        ],
         "properties": {
-          "accessToken": {
-            "type": "string"
-          },
-          "refreshToken": {
-            "type": "string"
-          },
-          "accessTokenExpiresAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "refreshTokenExpiresAt": {
+          "expiresAt": {
             "type": "string",
             "format": "date-time"
           }
@@ -126,11 +118,17 @@
             "format": "email"
           },
           "phone": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "example": "0341234567"
           },
           "fullName": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "status": {
             "type": "string",
@@ -336,7 +334,7 @@
           },
           "orderNumber": {
             "type": "string",
-            "example": "GT-261213-8F3K2"
+            "example": "ST-261213-8F3K2"
           },
           "status": {
             "type": "string",
@@ -385,7 +383,7 @@
           },
           "reference": {
             "type": "string",
-            "example": "GT-7K4M2Q"
+            "example": "ST-7K4M2Q"
           },
           "status": {
             "type": "string",
@@ -434,7 +432,7 @@
           },
           "reference": {
             "type": "string",
-            "example": "GT-7K4M2Q"
+            "example": "ST-7K4M2Q"
           },
           "expiresAt": {
             "type": "string",
@@ -593,230 +591,13 @@
         }
       }
     },
-    "/v1/auth/register": {
+    "/v1/auth/request": {
       "post": {
         "tags": [
           "Auth"
         ],
-        "summary": "Create a customer account",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "email",
-                  "password",
-                  "fullName",
-                  "phone"
-                ],
-                "properties": {
-                  "email": {
-                    "type": "string",
-                    "format": "email"
-                  },
-                  "password": {
-                    "type": "string",
-                    "minLength": 8
-                  },
-                  "fullName": {
-                    "type": "string"
-                  },
-                  "phone": {
-                    "type": "string",
-                    "example": "0341234567"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Account created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/Tokens"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "customer": {
-                          "$ref": "#/components/schemas/Customer"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Email or phone already used",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/auth/login": {
-      "post": {
-        "tags": [
-          "Auth"
-        ],
-        "summary": "Customer login",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "email",
-                  "password"
-                ],
-                "properties": {
-                  "email": {
-                    "type": "string"
-                  },
-                  "password": {
-                    "type": "string"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Logged in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/Tokens"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "customer": {
-                          "$ref": "#/components/schemas/Customer"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Invalid credentials",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/auth/refresh": {
-      "post": {
-        "tags": [
-          "Auth"
-        ],
-        "summary": "Rotate a refresh token",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "refreshToken"
-                ],
-                "properties": {
-                  "refreshToken": {
-                    "type": "string"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "New token pair",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Tokens"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Invalid refresh token",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/auth/logout": {
-      "post": {
-        "tags": [
-          "Auth"
-        ],
-        "summary": "Revoke a refresh token",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "refreshToken"
-                ],
-                "properties": {
-                  "refreshToken": {
-                    "type": "string"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Revoked"
-          }
-        }
-      }
-    },
-    "/v1/auth/password/forgot": {
-      "post": {
-        "tags": [
-          "Auth"
-        ],
-        "summary": "Request a reset link (always 200)",
+        "summary": "Start a passwordless customer sign-in (OTP or magic link)",
+        "description": "Always answers 202 with the same body, whether or not the address has an account. The code/link is delivered by email; nothing is returned in the response.",
         "requestBody": {
           "required": true,
           "content": {
@@ -828,42 +609,16 @@
                 ],
                 "properties": {
                   "email": {
-                    "type": "string"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Accepted"
-          }
-        }
-      }
-    },
-    "/v1/auth/password/reset": {
-      "post": {
-        "tags": [
-          "Auth"
-        ],
-        "summary": "Reset a password with a one-hour token",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "token",
-                  "password"
-                ],
-                "properties": {
-                  "token": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "email"
                   },
-                  "password": {
-                    "type": "string"
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "OTP",
+                      "MAGIC_LINK"
+                    ],
+                    "default": "OTP"
                   }
                 }
               }
@@ -871,11 +626,31 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "Password changed"
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "accepted"
+                    },
+                    "method": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
           },
-          "400": {
-            "description": "Invalid or expired token",
+          "429": {
+            "description": "Too many requests",
             "content": {
               "application/json": {
                 "schema": {
@@ -887,12 +662,85 @@
         }
       }
     },
-    "/v1/auth/verify-email": {
+    "/v1/auth/verify": {
       "post": {
         "tags": [
           "Auth"
         ],
-        "summary": "Confirm an email address",
+        "summary": "Verify an email OTP and open a session",
+        "description": "Sets the HttpOnly `staoky_session` cookie. A first verification creates the customer.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email",
+                  "code"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "customer": {
+                      "$ref": "#/components/schemas/Customer"
+                    },
+                    "session": {
+                      "$ref": "#/components/schemas/Session"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid, expired or already used code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account suspended or disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/magic-link/verify": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Verify a magic-link token and open a session",
         "requestBody": {
           "required": true,
           "content": {
@@ -913,17 +761,181 @@
         },
         "responses": {
           "200": {
-            "description": "Email verified"
+            "description": "Signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "customer": {
+                      "$ref": "#/components/schemas/Customer"
+                    },
+                    "session": {
+                      "$ref": "#/components/schemas/Session"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid, expired or already used link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
     },
-    "/v1/auth/admin/login": {
+    "/v1/auth/session": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Current session (never 401 when signed out)",
+        "responses": {
+          "200": {
+            "description": "Session state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "authenticated": {
+                      "type": "boolean"
+                    },
+                    "subjectType": {
+                      "type": "string",
+                      "enum": [
+                        "CUSTOMER",
+                        "ADMIN"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/session/rotate": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Rotate the session cookie",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rotated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "session": {
+                      "$ref": "#/components/schemas/Session"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Revoke the presented sessions and clear the cookies",
+        "responses": {
+          "200": {
+            "description": "Signed out"
+          }
+        }
+      }
+    },
+    "/v1/auth/admin/request": {
       "post": {
         "tags": [
           "Admin auth"
         ],
-        "summary": "Administrator login (TOTP required when enabled)",
+        "summary": "Start the administrator sign-in (only ADMIN_EMAIL receives a message)",
+        "description": "Always answers 202; a non-owner address never triggers an email.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "OTP",
+                      "MAGIC_LINK"
+                    ],
+                    "default": "OTP"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/admin/verify": {
+      "post": {
+        "tags": [
+          "Admin auth"
+        ],
+        "summary": "Verify the administrator OTP and open an admin session",
         "requestBody": {
           "required": true,
           "content": {
@@ -932,19 +944,16 @@
                 "type": "object",
                 "required": [
                   "email",
-                  "password"
+                  "code"
                 ],
                 "properties": {
                   "email": {
-                    "type": "string"
-                  },
-                  "password": {
-                    "type": "string"
-                  },
-                  "totpCode": {
                     "type": "string",
-                    "minLength": 6,
-                    "maxLength": 6
+                    "format": "email"
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
                   }
                 }
               }
@@ -953,23 +962,138 @@
         },
         "responses": {
           "200": {
-            "description": "Logged in",
+            "description": "Signed in",
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/Tokens"
+                  "type": "object",
+                  "properties": {
+                    "admin": {
+                      "type": "object"
                     },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "admin": {
-                          "type": "object"
-                        }
-                      }
+                    "session": {
+                      "$ref": "#/components/schemas/Session"
                     }
-                  ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid, expired or already used code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the configured administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/admin/magic-link/verify": {
+      "post": {
+        "tags": [
+          "Admin auth"
+        ],
+        "summary": "Verify the administrator magic link and open an admin session",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "admin": {
+                      "type": "object"
+                    },
+                    "session": {
+                      "$ref": "#/components/schemas/Session"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid, expired or already used link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/admin/session/rotate": {
+      "post": {
+        "tags": [
+          "Admin auth"
+        ],
+        "summary": "Rotate the admin session cookie",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rotated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "session": {
+                      "$ref": "#/components/schemas/Session"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -1683,6 +1807,9 @@
         "summary": "Dashboard: revenue, profit, alerts and supplier wallet",
         "security": [
           {
+            "sessionCookie": []
+          },
+          {
             "bearerAuth": []
           }
         ],
@@ -1720,6 +1847,9 @@
         ],
         "summary": "Daily revenue by payment kind",
         "security": [
+          {
+            "sessionCookie": []
+          },
           {
             "bearerAuth": []
           }
@@ -1769,6 +1899,9 @@
         "summary": "Daily revenue, cost and margin",
         "security": [
           {
+            "sessionCookie": []
+          },
+          {
             "bearerAuth": []
           }
         ],
@@ -1816,6 +1949,9 @@
         ],
         "summary": "List customers",
         "security": [
+          {
+            "sessionCookie": []
+          },
           {
             "bearerAuth": []
           }
@@ -1890,6 +2026,9 @@
         "summary": "Customer profile, membership and recent activity",
         "security": [
           {
+            "sessionCookie": []
+          },
+          {
             "bearerAuth": []
           }
         ],
@@ -1936,6 +2075,9 @@
         ],
         "summary": "Suspend or reactivate a customer",
         "security": [
+          {
+            "sessionCookie": []
+          },
           {
             "bearerAuth": []
           }
@@ -2007,6 +2149,9 @@
         ],
         "summary": "List orders with filters",
         "security": [
+          {
+            "sessionCookie": []
+          },
           {
             "bearerAuth": []
           }
@@ -2081,6 +2226,9 @@
         "summary": "Order detail with supplier transaction and timeline",
         "security": [
           {
+            "sessionCookie": []
+          },
+          {
             "bearerAuth": []
           }
         ],
@@ -2129,6 +2277,9 @@
         ],
         "summary": "Force a supplier status poll (safe: never re-creates the order)",
         "security": [
+          {
+            "sessionCookie": []
+          },
           {
             "bearerAuth": []
           }
@@ -2179,6 +2330,9 @@
         "summary": "Retry delivery with the same supplier idempotency key",
         "security": [
           {
+            "sessionCookie": []
+          },
+          {
             "bearerAuth": []
           }
         ],
@@ -2227,6 +2381,9 @@
         ],
         "summary": "Fulfil an order whose payment arrived after expiry (money already confirmed)",
         "security": [
+          {
+            "sessionCookie": []
+          },
           {
             "bearerAuth": []
           }
@@ -2294,6 +2451,9 @@
         ],
         "summary": "Record a refund (money returned outside the system)",
         "security": [
+          {
+            "sessionCookie": []
+          },
           {
             "bearerAuth": []
           }
@@ -2364,6 +2524,9 @@
         ],
         "summary": "List payments",
         "security": [
+          {
+            "sessionCookie": []
+          },
           {
             "bearerAuth": []
           }
@@ -2437,6 +2600,9 @@
         ],
         "summary": "Manually confirm a pending or expired payment (e.g. SMS lost); the effect decides between delivery, review and activation",
         "security": [
+          {
+            "sessionCookie": []
+          },
           {
             "bearerAuth": []
           }
@@ -2514,6 +2680,9 @@
         "summary": "Reject a pending payment",
         "security": [
           {
+            "sessionCookie": []
+          },
+          {
             "bearerAuth": []
           }
         ],
@@ -2581,6 +2750,9 @@
         "summary": "SMS payment events, including unmatched ones",
         "security": [
           {
+            "sessionCookie": []
+          },
+          {
             "bearerAuth": []
           }
         ],
@@ -2635,6 +2807,9 @@
         ],
         "summary": "Attach an unmatched SMS event to a pending (or expired, late) payment",
         "security": [
+          {
+            "sessionCookie": []
+          },
           {
             "bearerAuth": []
           }
@@ -2704,6 +2879,9 @@
         "summary": "Shop2Topup wallet balance",
         "security": [
           {
+            "sessionCookie": []
+          },
+          {
             "bearerAuth": []
           }
         ],
@@ -2742,6 +2920,9 @@
         "summary": "Import the Shop2Topup catalogue and recompute prices",
         "security": [
           {
+            "sessionCookie": []
+          },
+          {
             "bearerAuth": []
           }
         ],
@@ -2779,6 +2960,9 @@
         ],
         "summary": "Supplier transactions",
         "security": [
+          {
+            "sessionCookie": []
+          },
           {
             "bearerAuth": []
           }
@@ -2846,6 +3030,9 @@
         "summary": "All games including inactive ones",
         "security": [
           {
+            "sessionCookie": []
+          },
+          {
             "bearerAuth": []
           }
         ],
@@ -2881,6 +3068,9 @@
         ],
         "summary": "Create a game",
         "security": [
+          {
+            "sessionCookie": []
+          },
           {
             "bearerAuth": []
           }
@@ -2945,6 +3135,9 @@
         "summary": "Update a game",
         "security": [
           {
+            "sessionCookie": []
+          },
+          {
             "bearerAuth": []
           }
         ],
@@ -3004,6 +3197,9 @@
         "summary": "Products, optionally filtered by game",
         "security": [
           {
+            "sessionCookie": []
+          },
+          {
             "bearerAuth": []
           }
         ],
@@ -3051,6 +3247,9 @@
         ],
         "summary": "Update price, margin, stock or visibility",
         "security": [
+          {
+            "sessionCookie": []
+          },
           {
             "bearerAuth": []
           }
@@ -3111,6 +3310,9 @@
         "summary": "Membership plans",
         "security": [
           {
+            "sessionCookie": []
+          },
+          {
             "bearerAuth": []
           }
         ],
@@ -3148,6 +3350,9 @@
         ],
         "summary": "Update a membership plan",
         "security": [
+          {
+            "sessionCookie": []
+          },
           {
             "bearerAuth": []
           }
@@ -3208,6 +3413,9 @@
         "summary": "Database-backed settings and their effective values",
         "security": [
           {
+            "sessionCookie": []
+          },
+          {
             "bearerAuth": []
           }
         ],
@@ -3243,6 +3451,9 @@
         ],
         "summary": "Update FX rate, margin or Orange Money details",
         "security": [
+          {
+            "sessionCookie": []
+          },
           {
             "bearerAuth": []
           }
@@ -3291,6 +3502,9 @@
         ],
         "summary": "List subscriptions",
         "security": [
+          {
+            "sessionCookie": []
+          },
           {
             "bearerAuth": []
           }
@@ -3351,6 +3565,9 @@
         "summary": "Games selected for a subscription",
         "security": [
           {
+            "sessionCookie": []
+          },
+          {
             "bearerAuth": []
           }
         ],
@@ -3399,6 +3616,9 @@
         ],
         "summary": "Audit trail",
         "security": [
+          {
+            "sessionCookie": []
+          },
           {
             "bearerAuth": []
           }
@@ -3458,6 +3678,9 @@
         ],
         "summary": "Current administrator",
         "security": [
+          {
+            "sessionCookie": []
+          },
           {
             "bearerAuth": []
           }

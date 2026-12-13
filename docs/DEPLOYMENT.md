@@ -1,17 +1,20 @@
 # Deployment
 
-This document describes how to put GasyTopup in production. Nothing here has
+This document describes how to put Staoky in production. Nothing here has
 been executed: the repository is ready to deploy, but deployment is a
 deliberate manual step.
 
 ## 0. Prerequisites
 
-- Cloudflare account with a zone for `gasytopup.mg` (DNS managed by Cloudflare)
+- Cloudflare account with the `fondeo.store` zone (DNS managed by Cloudflare);
+  the temporary names are `staoky.fondeo.store` (frontend) and
+  `api.staoky.fondeo.store` (this API)
 - Neon account and project (or another Postgres reachable with the Neon HTTP
   driver — Neon is the supported target)
 - Shop2Topup reseller account with API key + webhook secret
 - An Android phone with the Orange Money SIM and MacroDroid installed
-- Mailrelay account (transactional email) — optional at first
+- Mailrelay account with a verified sender domain — **required**: sign-in is
+  passwordless and depends on email
 - `wrangler` authenticated: `npx wrangler login`
 
 ## 1. Database (Neon)
@@ -27,7 +30,7 @@ Use **three branches** of the same Neon project:
 Create the project, then a branch per environment:
 
 ```bash
-neon projects create --name gasy-topup
+neon projects create --name staoky
 neon branches create --project-id <project> --name development
 neon branches create --project-id <project> --name test
 ```
@@ -56,8 +59,8 @@ Production values are Workers secrets, set once:
 
 ```bash
 npx wrangler secret put DATABASE_URL            -e production
-npx wrangler secret put JWT_SECRET              -e production   # >= 32 chars, random
-npx wrangler secret put AUTH_ENCRYPTION_KEY     -e production   # base64 of 32 random bytes
+npx wrangler secret put ADMIN_EMAIL             -e production   # the owner's address
+npx wrangler secret put AUTH_PEPPER             -e production   # >= 32 chars, random
 npx wrangler secret put MACRODROID_WEBHOOK_SECRET -e production # >= 16 chars
 npx wrangler secret put S2U_API_KEY             -e production
 npx wrangler secret put S2U_WEBHOOK_SECRET      -e production   # >= 16 chars
@@ -67,20 +70,22 @@ npx wrangler secret put MAILRELAY_TOKEN         -e production   # if MAIL_PROVID
 Generate them locally:
 
 ```bash
-openssl rand -base64 48   # JWT_SECRET
-openssl rand -base64 32   # AUTH_ENCRYPTION_KEY (must decode to exactly 32 bytes)
+openssl rand -base64 36   # AUTH_PEPPER
 openssl rand -base64 24   # MACRODROID_WEBHOOK_SECRET / S2U_WEBHOOK_SECRET
 ```
 
 Non-secret values live in `wrangler.jsonc` under `env.production.vars`
-(`ENVIRONMENT`, `INTEGRATIONS_MODE=live`, base URLs, CORS origins). Adjust them
-if the domain differs.
+(`ENVIRONMENT`, `INTEGRATIONS_MODE=live`, `PUBLIC_BASE_URL`, `APP_BASE_URL`,
+`CORS_ORIGINS`, `MAIL_PROVIDER=mailrelay`, `MAIL_FROM`). Adjust them if the
+domain differs; moving to an independent domain is only a change of these
+values (plus DNS), never a code change.
 
-`src/env.ts` refuses to boot a production Worker when `JWT_SECRET` is short,
-`AUTH_ENCRYPTION_KEY` is missing, the gateway secret is weak, the Orange Money
-number is empty, or (in live mode) the supplier key/webhook secret is missing.
-A misconfigured deploy fails fast with a clear error instead of running
-insecurely.
+`src/env.ts` refuses to boot a production Worker when `AUTH_PEPPER` is short,
+`ADMIN_EMAIL` is missing or invalid, `MAIL_PROVIDER` is not `mailrelay` (nobody
+could sign in), the gateway secret is weak, the Orange Money number is empty,
+`SESSION_COOKIE_SECURE=false`, or (in live mode) the supplier key/webhook
+secret is missing. A misconfigured deploy fails fast with a clear error instead
+of running insecurely.
 
 ## 3. Deploy the Worker
 
@@ -96,13 +101,14 @@ gzip, well under the Workers bundle limit.
 
 ### Custom domain
 
-Bind the Worker to `api.gasytopup.mg` with a Workers Custom Domain (Workers →
-your Worker → Settings → Domains & Routes). Cloudflare creates the DNS record
-and the certificate automatically.
+Bind the Worker to `api.staoky.fondeo.store` with a Workers Custom Domain
+(Workers → your Worker → Settings → Domains & Routes). Cloudflare creates the
+DNS record and the certificate automatically. Do not touch Fondeo's own records.
 
-If the frontend is served from `gasytopup.mg` (Pages), add that origin to
-`CORS_ORIGINS` in `wrangler.jsonc`; it is already set to
-`https://gasytopup.mg,https://www.gasytopup.mg`.
+The frontend is served from `staoky.fondeo.store` (Pages) and is already in
+`CORS_ORIGINS`. Cookies are host-only on the API subdomain (the frontend calls
+it with `credentials: "include"`); set `SESSION_COOKIE_DOMAIN=.staoky.fondeo.store`
+only if a future layout requires sharing the cookie across that subtree.
 
 ## 4. Cron triggers
 
@@ -113,7 +119,8 @@ If the frontend is served from `gasytopup.mg` (Pages), add that origin to
 ```
 
 - `*/5 * * * *` → `runMaintenance`: expire payments, retry missing effects,
-  submit/poll deliveries, expire subscriptions, redact old SMS payloads.
+  submit/poll deliveries, expire subscriptions, redact old SMS payloads, prune
+  long-expired auth challenges and sessions.
 - `0 3 * * *` → `runCatalogSync`: pull the Shop2Topup catalogue and recompute
   prices (`costUsd × FX + margin`).
 
@@ -129,20 +136,20 @@ real limit is at the edge. Create these rules on the zone:
 | Rule | Expression | Action |
 | --- | --- | --- |
 | Admin protection | `http.request.uri.path starts_with "/v1/admin"` and not from the office IP | Block (or Managed Challenge) |
-| Auth brute force | `http.request.uri.path in {"/v1/auth/login" "/v1/auth/admin/login" "/v1/auth/register"}` | Rate limit 10 req/min per IP |
+| Auth brute force | `http.request.uri.path in {"/v1/auth/request" "/v1/auth/verify" "/v1/auth/admin/request" "/v1/auth/admin/verify"}` | Rate limit 10 req/min per IP |
 | SMS webhook | `http.request.uri.path eq "/v1/webhooks/macrodroid"` | Rate limit 120 req/min per IP |
 | API burst | `http.request.uri.path starts_with "/v1/"` | Rate limit 300 req/min per IP |
 | Documented paths | `http.request.uri.path in {"/docs" "/openapi.json"}` | Block in production (docs are disabled by env anyway) |
 
 Optional hardening: put the admin API behind Cloudflare Access (service token
-for the admin UI) in addition to the JWT.
+for the admin UI) in addition to the admin session cookie.
 
 ## 6. MacroDroid (Orange Money → backend)
 
 On the phone: Triggers → SMS received → from the Orange Money shortcode.
 Action: HTTP POST.
 
-- URL: `https://api.gasytopup.mg/v1/webhooks/macrodroid`
+- URL: `https://api.staoky.fondeo.store/v1/webhooks/macrodroid`
 - Method: POST
 - Header: `Content-Type: application/json`
 - Header: `x-sms-gateway-secret: <MACRODROID_WEBHOOK_SECRET>`
@@ -170,7 +177,7 @@ reference and check `GET /v1/admin/payment-events`.
 
 In the Shop2Topup dashboard, register:
 
-`https://api.gasytopup.mg/v1/webhooks/shop2topup`
+`https://api.staoky.fondeo.store/v1/webhooks/shop2topup`
 
 Events: `order.completed`, `order.refunded` (and `webhook.test` for the
 handshake). Copy the signing secret into `S2U_WEBHOOK_SECRET`. The Worker
@@ -190,8 +197,13 @@ delivery state.
   customer list stays the source of truth; export/sync from the admin API, do
   not let the marketing tool write back.
 
-Before Mailrelay is configured, `MAIL_PROVIDER=console` logs the message
-content (useful in development, never in production).
+`MAIL_PROVIDER=console` is allowed **only** in development; production refuses
+it. The console transport prints only the recipient and subject unless
+`MAIL_DEBUG_BODY=true` is set locally, which is the explicit opt-in that lets a
+developer read an OTP in the terminal. Never enable it in production (`src/env.ts`
+refuses that). The magic link points
+at `APP_BASE_URL/auth/magic?token=…`, so the Pages app must expose that route
+and POST the token to `/v1/auth/magic-link/verify`.
 
 ## 9. Storage
 
@@ -210,6 +222,10 @@ public bucket. R2 is intentionally absent from this deployment.
 DATABASE_URL=postgresql://…-pooler…/neondb?sslmode=require
 ENVIRONMENT=test
 INTEGRATIONS_MODE=fake
+ADMIN_EMAIL=owner@staoky.test
+AUTH_PEPPER=<32+ random characters>
+APP_BASE_URL=http://localhost:3000
+MAIL_PROVIDER=memory        # tests read the OTP from memory, never from logs
 ```
 
 Apply migrations to that branch once, then:
@@ -219,14 +235,14 @@ npm run test:unit
 npm run test:integration
 ```
 
-On a low-end machine run one heavy command at a time; the integration suite
-takes about two minutes because every request crosses the network to Neon.
+On a low-end machine run one heavy command at a time; the two integration
+files take several minutes because every request crosses the network to Neon.
 
 ## 11. Go-live checklist
 
 - [ ] Neon production branch created, migrations applied
 - [ ] Plans, games, products and settings created through the admin API
-- [ ] First administrator created (`npm run admin:create` or a SQL insert), TOTP enabled
+- [ ] `ADMIN_EMAIL` is the owner's real mailbox and can receive the sign-in email
 - [ ] All secrets set for `-e production`
 - [ ] `wrangler deploy --dry-run` passes, then deploy
 - [ ] Custom domain resolves, TLS valid
@@ -236,5 +252,5 @@ takes about two minutes because every request crosses the network to Neon.
 - [ ] Shop2Topup webhook registered and `webhook.test` returns 200
 - [ ] MacroDroid macro installed, a real small transfer is matched end to end
 - [ ] A first real order is delivered and appears in the admin dashboard
-- [ ] Mailrelay verified (SPF/DKIM on the sending domain)
+- [ ] Mailrelay verified (SPF/DKIM on the sending domain) and a real OTP and magic link received
 - [ ] Backups / PITR window confirmed on Neon

@@ -11,7 +11,7 @@ routes.use('*', async (c, next) => {
   await next();
 });
 
-routes.get('/', swaggerUI({ url: '/docs/spec', title: 'GasyTopup API' }));
+routes.get('/', swaggerUI({ url: '/docs/spec', title: 'Staoky API' }));
 routes.get('/spec', (c) => c.json(buildOpenApiDocument(c.get('config').publicBaseUrl)));
 
 export default routes;

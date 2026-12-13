@@ -29,6 +29,8 @@ const errorResponse = (description: string): Response => ({
   content: { 'application/json': { schema: ref('Error') } },
 });
 const bearer = [{ bearerAuth: [] }];
+/** Browser clients use the cookie; API clients send the same opaque session token. */
+const sessionAuth: Array<Record<string, string[]>> = [{ sessionCookie: [] }, { bearerAuth: [] }];
 const pageParams = [
   { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
   { name: 'pageSize', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
@@ -43,7 +45,7 @@ const paymentInstructions: Schema = {
     number: { type: ['string', 'null'] },
     accountName: { type: 'string' },
     amountMga: { type: 'integer' },
-    reference: { type: 'string', example: 'GT-7K4M2Q' },
+    reference: { type: 'string', example: 'ST-7K4M2Q' },
     expiresAt: { type: 'string', format: 'date-time' },
     steps: { type: 'array', items: { type: 'string' } },
   },
@@ -66,14 +68,10 @@ const schemas: Record<string, Schema> = {
       },
     },
   },
-  Tokens: {
+  Session: {
     type: 'object',
-    required: ['accessToken', 'refreshToken'],
     properties: {
-      accessToken: { type: 'string' },
-      refreshToken: { type: 'string' },
-      accessTokenExpiresAt: { type: 'string', format: 'date-time' },
-      refreshTokenExpiresAt: { type: 'string', format: 'date-time' },
+      expiresAt: { type: 'string', format: 'date-time' },
     },
   },
   Customer: {
@@ -81,8 +79,8 @@ const schemas: Record<string, Schema> = {
     properties: {
       id: { type: 'string', format: 'uuid' },
       email: { type: 'string', format: 'email' },
-      phone: { type: 'string', example: '0341234567' },
-      fullName: { type: 'string' },
+      phone: { type: ['string', 'null'], example: '0341234567' },
+      fullName: { type: ['string', 'null'] },
       status: { type: 'string', enum: ['ACTIVE', 'SUSPENDED', 'DELETED'] },
     },
   },
@@ -150,7 +148,7 @@ const schemas: Record<string, Schema> = {
     type: 'object',
     properties: {
       id: { type: 'string', format: 'uuid' },
-      orderNumber: { type: 'string', example: 'GT-261213-8F3K2' },
+      orderNumber: { type: 'string', example: 'ST-261213-8F3K2' },
       status: {
         type: 'string',
         enum: [
@@ -178,7 +176,7 @@ const schemas: Record<string, Schema> = {
     type: 'object',
     properties: {
       id: { type: 'string', format: 'uuid' },
-      reference: { type: 'string', example: 'GT-7K4M2Q' },
+      reference: { type: 'string', example: 'ST-7K4M2Q' },
       status: { type: 'string', enum: ['PENDING', 'CONFIRMED', 'REJECTED', 'EXPIRED', 'REFUNDED'] },
       amountMga: { type: 'integer' },
       expiresAt: { type: 'string', format: 'date-time' },
@@ -188,7 +186,7 @@ const schemas: Record<string, Schema> = {
   PaymentInstructions: paymentInstructions,
 };
 
-export function buildOpenApiDocument(publicBaseUrl = 'https://api.gasytopup.mg') {
+export function buildOpenApiDocument(publicBaseUrl = 'https://api.staoky.fondeo.store') {
   const paths: Record<string, Record<string, Operation>> = {
     '/v1/health': {
       get: { tags: ['Public'], summary: 'Liveness probe', responses: { '200': ok('Service is up') } },
@@ -231,87 +229,125 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.gasytopup.mg')
         responses: { '200': ok('Public payment details') },
       },
     },
-    '/v1/auth/register': {
+    '/v1/auth/request': {
       post: {
         tags: ['Auth'],
-        summary: 'Create a customer account',
+        summary: 'Start a passwordless customer sign-in (OTP or magic link)',
+        description:
+          'Always answers 202 with the same body, whether or not the address has an account. The code/link is delivered by email; nothing is returned in the response.',
         requestBody: jsonBody({
           type: 'object',
-          required: ['email', 'password', 'fullName', 'phone'],
+          required: ['email'],
           properties: {
             email: { type: 'string', format: 'email' },
-            password: { type: 'string', minLength: 8 },
-            fullName: { type: 'string' },
-            phone: { type: 'string', example: '0341234567' },
+            method: { type: 'string', enum: ['OTP', 'MAGIC_LINK'], default: 'OTP' },
           },
         }),
         responses: {
-          '201': ok('Account created', { allOf: [ref('Tokens'), { type: 'object', properties: { customer: ref('Customer') } }] }),
-          '409': errorResponse('Email or phone already used'),
+          '202': ok('Accepted', { type: 'object', properties: { status: { type: 'string', const: 'accepted' }, method: { type: 'string' }, expiresAt: { type: 'string', format: 'date-time' } } }),
+          '429': errorResponse('Too many requests'),
         },
       },
     },
-    '/v1/auth/login': {
+    '/v1/auth/verify': {
       post: {
         tags: ['Auth'],
-        summary: 'Customer login',
-        requestBody: jsonBody({ type: 'object', required: ['email', 'password'], properties: { email: { type: 'string' }, password: { type: 'string' } } }),
+        summary: 'Verify an email OTP and open a session',
+        description: 'Sets the HttpOnly `staoky_session` cookie. A first verification creates the customer.',
+        requestBody: jsonBody({
+          type: 'object',
+          required: ['email', 'code'],
+          properties: { email: { type: 'string', format: 'email' }, code: { type: 'string', pattern: '^\\d{6}$' } },
+        }),
         responses: {
-          '200': ok('Logged in', { allOf: [ref('Tokens'), { type: 'object', properties: { customer: ref('Customer') } }] }),
-          '401': errorResponse('Invalid credentials'),
+          '200': ok('Signed in', { type: 'object', properties: { customer: ref('Customer'), session: ref('Session') } }),
+          '401': errorResponse('Invalid, expired or already used code'),
+          '403': errorResponse('Account suspended or disabled'),
         },
       },
     },
-    '/v1/auth/refresh': {
+    '/v1/auth/magic-link/verify': {
       post: {
         tags: ['Auth'],
-        summary: 'Rotate a refresh token',
-        requestBody: jsonBody({ type: 'object', required: ['refreshToken'], properties: { refreshToken: { type: 'string' } } }),
-        responses: { '200': ok('New token pair', ref('Tokens')), '401': errorResponse('Invalid refresh token') },
+        summary: 'Verify a magic-link token and open a session',
+        requestBody: jsonBody({ type: 'object', required: ['token'], properties: { token: { type: 'string' } } }),
+        responses: {
+          '200': ok('Signed in', { type: 'object', properties: { customer: ref('Customer'), session: ref('Session') } }),
+          '401': errorResponse('Invalid, expired or already used link'),
+        },
+      },
+    },
+    '/v1/auth/session': {
+      get: {
+        tags: ['Auth'],
+        summary: 'Current session (never 401 when signed out)',
+        responses: { '200': ok('Session state', { type: 'object', properties: { authenticated: { type: 'boolean' }, subjectType: { type: 'string', enum: ['CUSTOMER', 'ADMIN'] } } }) },
+      },
+    },
+    '/v1/auth/session/rotate': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Rotate the session cookie',
+        security: sessionAuth,
+        responses: { '200': ok('Rotated', { type: 'object', properties: { session: ref('Session') } }), '401': errorResponse('No valid session') },
       },
     },
     '/v1/auth/logout': {
       post: {
         tags: ['Auth'],
-        summary: 'Revoke a refresh token',
-        requestBody: jsonBody({ type: 'object', required: ['refreshToken'], properties: { refreshToken: { type: 'string' } } }),
-        responses: { '200': ok('Revoked') },
+        summary: 'Revoke the presented sessions and clear the cookies',
+        responses: { '200': ok('Signed out') },
       },
     },
-    '/v1/auth/password/forgot': {
-      post: {
-        tags: ['Auth'],
-        summary: 'Request a reset link (always 200)',
-        requestBody: jsonBody({ type: 'object', required: ['email'], properties: { email: { type: 'string' } } }),
-        responses: { '200': ok('Accepted') },
-      },
-    },
-    '/v1/auth/password/reset': {
-      post: {
-        tags: ['Auth'],
-        summary: 'Reset a password with a one-hour token',
-        requestBody: jsonBody({ type: 'object', required: ['token', 'password'], properties: { token: { type: 'string' }, password: { type: 'string' } } }),
-        responses: { '200': ok('Password changed'), '400': errorResponse('Invalid or expired token') },
-      },
-    },
-    '/v1/auth/verify-email': {
-      post: {
-        tags: ['Auth'],
-        summary: 'Confirm an email address',
-        requestBody: jsonBody({ type: 'object', required: ['token'], properties: { token: { type: 'string' } } }),
-        responses: { '200': ok('Email verified') },
-      },
-    },
-    '/v1/auth/admin/login': {
+    '/v1/auth/admin/request': {
       post: {
         tags: ['Admin auth'],
-        summary: 'Administrator login (TOTP required when enabled)',
+        summary: 'Start the administrator sign-in (only ADMIN_EMAIL receives a message)',
+        description: 'Always answers 202; a non-owner address never triggers an email.',
         requestBody: jsonBody({
           type: 'object',
-          required: ['email', 'password'],
-          properties: { email: { type: 'string' }, password: { type: 'string' }, totpCode: { type: 'string', minLength: 6, maxLength: 6 } },
+          required: ['email'],
+          properties: {
+            email: { type: 'string', format: 'email' },
+            method: { type: 'string', enum: ['OTP', 'MAGIC_LINK'], default: 'OTP' },
+          },
         }),
-        responses: { '200': ok('Logged in', { allOf: [ref('Tokens'), { type: 'object', properties: { admin: { type: 'object' } } }] }) },
+        responses: { '202': ok('Accepted'), '429': errorResponse('Too many requests') },
+      },
+    },
+    '/v1/auth/admin/verify': {
+      post: {
+        tags: ['Admin auth'],
+        summary: 'Verify the administrator OTP and open an admin session',
+        requestBody: jsonBody({
+          type: 'object',
+          required: ['email', 'code'],
+          properties: { email: { type: 'string', format: 'email' }, code: { type: 'string', pattern: '^\\d{6}$' } },
+        }),
+        responses: {
+          '200': ok('Signed in', { type: 'object', properties: { admin: { type: 'object' }, session: ref('Session') } }),
+          '401': errorResponse('Invalid, expired or already used code'),
+          '403': errorResponse('Not the configured administrator'),
+        },
+      },
+    },
+    '/v1/auth/admin/magic-link/verify': {
+      post: {
+        tags: ['Admin auth'],
+        summary: 'Verify the administrator magic link and open an admin session',
+        requestBody: jsonBody({ type: 'object', required: ['token'], properties: { token: { type: 'string' } } }),
+        responses: {
+          '200': ok('Signed in', { type: 'object', properties: { admin: { type: 'object' }, session: ref('Session') } }),
+          '401': errorResponse('Invalid, expired or already used link'),
+        },
+      },
+    },
+    '/v1/auth/admin/session/rotate': {
+      post: {
+        tags: ['Admin auth'],
+        summary: 'Rotate the admin session cookie',
+        security: sessionAuth,
+        responses: { '200': ok('Rotated', { type: 'object', properties: { session: ref('Session') } }), '401': errorResponse('No valid session') },
       },
     },
     '/v1/me': {
@@ -466,7 +502,7 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.gasytopup.mg')
   const admin = (summary: string, extra: Partial<Operation> = {}): Operation => ({
     tags: ['Admin'],
     summary,
-    security: bearer,
+    security: sessionAuth,
     responses: { '200': ok('OK'), '401': errorResponse('Unauthenticated'), '403': errorResponse('Forbidden') },
     ...extra,
   });
@@ -578,23 +614,26 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.gasytopup.mg')
   return {
     openapi: '3.1.0',
     info: {
-      title: 'GasyTopup API',
+      title: 'Staoky API',
       version: '1.0.0',
       description:
-        'Backend for a gaming top-up shop in Madagascar: memberships, player verification, Orange Money payments received by SMS, automatic Shop2Topup delivery, and a private admin API.',
-      contact: { name: 'GasyTopup', url: publicBaseUrl },
+        'Backend for Staoky, a gaming top-up shop in Madagascar: passwordless accounts, memberships, player verification, Orange Money payments received by SMS, automatic Shop2Topup delivery, and a private admin API.',
+      contact: { name: 'Staoky', url: publicBaseUrl },
     },
     servers: [{ url: publicBaseUrl }],
     tags: [
       { name: 'Public', description: 'Catalogue and payment details' },
-      { name: 'Auth', description: 'Customer and admin authentication' },
+      { name: 'Auth', description: 'Passwordless customer authentication (email OTP and magic link)' },
       { name: 'Customer', description: 'Profile and membership' },
       { name: 'Orders', description: 'Player verification and top-up orders' },
       { name: 'Webhooks', description: 'Machine-to-machine callbacks' },
-      { name: 'Admin', description: 'Private back-office (bearer token)' },
+      { name: 'Admin', description: 'Private back-office (session cookie or bearer token)' },
     ],
     components: {
-      securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },
+      securitySchemes: {
+        sessionCookie: { type: 'apiKey', in: 'cookie', name: 'staoky_session', description: 'HttpOnly session cookie set by /v1/auth/verify. The admin back-office uses `staoky_admin_session`.' },
+        bearerAuth: { type: 'http', scheme: 'bearer', description: 'The same opaque session token, for API clients that cannot hold cookies.' },
+      },
       schemas,
     },
     paths,

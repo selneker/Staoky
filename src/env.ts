@@ -8,28 +8,49 @@ const optionalString = z
 
 const intWithDefault = (fallback: number, min = 0) => z.coerce.number().int().min(min).default(fallback);
 
+const booleanish = z
+  .union([z.boolean(), z.string()])
+  .optional()
+  .transform((value) => {
+    if (value === undefined) return undefined;
+    if (typeof value === 'boolean') return value;
+    return value === 'true' || value === '1';
+  });
+
 const envSchema = z
   .object({
     ENVIRONMENT: z.enum(['development', 'test', 'production']).default('development'),
     DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+    /** Public base URL of this API (OpenAPI servers, health links). */
     PUBLIC_BASE_URL: z.string().url().default('http://localhost:8787'),
+    /** Base URL of the frontend: every magic link points here. */
+    APP_BASE_URL: z.string().url().default('http://localhost:3000'),
     CORS_ORIGINS: z.string().default('http://localhost:3000'),
 
-    JWT_SECRET: z.string().min(1, 'JWT_SECRET is required'),
-    /** Base64 of exactly 32 bytes: encrypts TOTP secrets at rest. */
-    AUTH_ENCRYPTION_KEY: optionalString,
-    CUSTOMER_ACCESS_TTL_MINUTES: intWithDefault(30, 1),
-    ADMIN_ACCESS_TTL_MINUTES: intWithDefault(120, 5),
-    SESSION_TTL_DAYS: intWithDefault(30, 1),
-    /** Refuse passwords shorter than this. */
-    MIN_PASSWORD_LENGTH: intWithDefault(10, 8),
+    /* ── passwordless authentication ── */
+    /** The only administrator account. Admin challenges are refused for anyone else. */
+    ADMIN_EMAIL: z.email(),
+    /** Keyed hash of OTP codes; a leaked database alone cannot verify a code. */
+    AUTH_PEPPER: z.string().min(32, 'AUTH_PEPPER must be at least 32 characters'),
+    OTP_TTL_SECONDS: intWithDefault(600, 60),
+    OTP_MAX_ATTEMPTS: intWithDefault(5, 1),
+    MAGIC_LINK_TTL_SECONDS: intWithDefault(900, 60),
+    /** Per-email cap on challenge creation, defends against mail bombing. */
+    AUTH_CHALLENGE_WINDOW_MINUTES: intWithDefault(15, 1),
+    AUTH_CHALLENGE_LIMIT: intWithDefault(5, 1),
+    CUSTOMER_SESSION_TTL_DAYS: intWithDefault(30, 1),
+    ADMIN_SESSION_TTL_DAYS: intWithDefault(7, 1),
+    SESSION_COOKIE_NAME: z.string().min(1).default('staoky_session'),
+    ADMIN_SESSION_COOKIE_NAME: z.string().min(1).default('staoky_admin_session'),
+    SESSION_COOKIE_DOMAIN: optionalString,
+    /** Defaults to true in production; explicit false is refused in production. */
+    SESSION_COOKIE_SECURE: booleanish,
 
     INTEGRATIONS_MODE: z.enum(['live', 'fake']).default('fake'),
     S2U_BASE_URL: z.string().url().default('https://shop2topup.com/api/endpoints/v1'),
     S2U_API_KEY: optionalString,
     S2U_WEBHOOK_SECRET: optionalString,
     S2U_TIMEOUT_MS: intWithDefault(10_000, 1_000),
-    /** Daily player-validation budget guard (supplier quota), 0 disables. */
     PLAYER_CHECK_CACHE_TTL_SECONDS: intWithDefault(86_400, 0),
 
     MACRODROID_WEBHOOK_SECRET: optionalString,
@@ -37,7 +58,7 @@ const envSchema = z
     PAYMENT_EVENT_RETENTION_DAYS: intWithDefault(30, 1),
 
     ORANGE_MONEY_NUMBER: z.string().default(''),
-    ORANGE_MONEY_NAME: z.string().default('GasyTopup'),
+    ORANGE_MONEY_NAME: z.string().default('Staoky'),
     PAYMENT_TTL_MINUTES: intWithDefault(30, 5),
     PAYMENT_OVERPAY_TOLERANCE_MGA: intWithDefault(0, 0),
 
@@ -48,10 +69,12 @@ const envSchema = z
     PREMIUM_TRIAL_DAYS: intWithDefault(3, 0),
     SUBSCRIPTION_PERIOD_DAYS: intWithDefault(30, 1),
 
-    MAIL_PROVIDER: z.enum(['console', 'mailrelay', 'sendpulse']).default('console'),
-    MAIL_FROM: z.string().default('GasyTopup <no-reply@gasytopup.mg>'),
+    MAIL_PROVIDER: z.enum(['console', 'mailrelay', 'sendpulse', 'memory']).default('console'),
+    MAIL_FROM: z.string().default('Staoky <no-reply@staoky.fondeo.store>'),
     MAILRELAY_API_URL: z.string().url().default('https://gasy.ipzmarketing.com/api/v1/send_emails'),
     MAILRELAY_TOKEN: optionalString,
+    /** Development only: print the email body (with the OTP) to the console. */
+    MAIL_DEBUG_BODY: booleanish,
     SENDPULSE_CLIENT_ID: optionalString,
     SENDPULSE_CLIENT_SECRET: optionalString,
 
@@ -72,10 +95,29 @@ const envSchema = z
         });
       }
     };
-    require('JWT_SECRET', 32);
-    require('AUTH_ENCRYPTION_KEY', 40);
     require('MACRODROID_WEBHOOK_SECRET', 16);
     require('ORANGE_MONEY_NUMBER');
+    if (env.MAIL_PROVIDER !== 'mailrelay') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['MAIL_PROVIDER'],
+        message: 'must be "mailrelay" in production: customers cannot receive OTP codes otherwise',
+      });
+    }
+    if (env.MAIL_DEBUG_BODY === true) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['MAIL_DEBUG_BODY'],
+        message: 'must not be enabled in production: it prints OTP codes to the logs',
+      });
+    }
+    if (env.SESSION_COOKIE_SECURE === false) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['SESSION_COOKIE_SECURE'],
+        message: 'must not be false in production: the session cookie has to be Secure',
+      });
+    }
     if (env.INTEGRATIONS_MODE === 'live') {
       require('S2U_API_KEY');
       require('S2U_WEBHOOK_SECRET', 16);
@@ -87,13 +129,24 @@ export type AppConfig = Readonly<{
   isProduction: boolean;
   databaseUrl: string;
   publicBaseUrl: string;
+  appBaseUrl: string;
   corsOrigins: string[];
-  jwtSecret: string;
-  authEncryptionKey: string | undefined;
-  customerAccessTtlMinutes: number;
-  adminAccessTtlMinutes: number;
-  sessionTtlDays: number;
-  minPasswordLength: number;
+  auth: {
+    /** The single administrator account. */
+    adminEmail: string;
+    pepper: string;
+    otpTtlSeconds: number;
+    otpMaxAttempts: number;
+    magicLinkTtlSeconds: number;
+    challengeWindowMinutes: number;
+    challengeLimit: number;
+    customerSessionTtlDays: number;
+    adminSessionTtlDays: number;
+    customerCookieName: string;
+    adminCookieName: string;
+    cookieDomain: string | undefined;
+    cookieSecure: boolean;
+  };
   integrationsMode: 'live' | 'fake';
   s2u: { baseUrl: string; apiKey: string | undefined; webhookSecret: string | undefined; timeoutMs: number };
   playerCheckCacheTtlSeconds: number;
@@ -106,9 +159,10 @@ export type AppConfig = Readonly<{
   fxUsdMga: number;
   membership: { classicMga: number; premiumMga: number; premiumTrialDays: number; periodDays: number };
   mail: {
-    provider: 'console' | 'mailrelay' | 'sendpulse';
+    provider: 'console' | 'mailrelay' | 'sendpulse' | 'memory';
     from: string;
     mailrelay: { url: string; token: string | undefined };
+    debugBody: boolean;
     sendpulse: { clientId: string | undefined; clientSecret: string | undefined };
   };
   docsEnabled: boolean;
@@ -118,13 +172,21 @@ export interface Env {
   ENVIRONMENT?: string;
   DATABASE_URL: string;
   PUBLIC_BASE_URL?: string;
+  APP_BASE_URL?: string;
   CORS_ORIGINS?: string;
-  JWT_SECRET: string;
-  AUTH_ENCRYPTION_KEY?: string;
-  CUSTOMER_ACCESS_TTL_MINUTES?: string;
-  ADMIN_ACCESS_TTL_MINUTES?: string;
-  SESSION_TTL_DAYS?: string;
-  MIN_PASSWORD_LENGTH?: string;
+  ADMIN_EMAIL: string;
+  AUTH_PEPPER: string;
+  OTP_TTL_SECONDS?: string;
+  OTP_MAX_ATTEMPTS?: string;
+  MAGIC_LINK_TTL_SECONDS?: string;
+  AUTH_CHALLENGE_WINDOW_MINUTES?: string;
+  AUTH_CHALLENGE_LIMIT?: string;
+  CUSTOMER_SESSION_TTL_DAYS?: string;
+  ADMIN_SESSION_TTL_DAYS?: string;
+  SESSION_COOKIE_NAME?: string;
+  ADMIN_SESSION_COOKIE_NAME?: string;
+  SESSION_COOKIE_DOMAIN?: string;
+  SESSION_COOKIE_SECURE?: string;
   INTEGRATIONS_MODE?: string;
   S2U_BASE_URL?: string;
   S2U_API_KEY?: string;
@@ -148,6 +210,7 @@ export interface Env {
   MAIL_FROM?: string;
   MAILRELAY_API_URL?: string;
   MAILRELAY_TOKEN?: string;
+  MAIL_DEBUG_BODY?: string;
   SENDPULSE_CLIENT_ID?: string;
   SENDPULSE_CLIENT_SECRET?: string;
   ENABLE_API_DOCS?: string;
@@ -167,15 +230,25 @@ export function loadConfig(env: Env): AppConfig {
     isProduction: parsedEnv.ENVIRONMENT === 'production',
     databaseUrl: parsedEnv.DATABASE_URL,
     publicBaseUrl: parsedEnv.PUBLIC_BASE_URL,
+    appBaseUrl: parsedEnv.APP_BASE_URL.replace(/\/+$/, ''),
     corsOrigins: parsedEnv.CORS_ORIGINS.split(',')
       .map((origin) => origin.trim())
       .filter(Boolean),
-    jwtSecret: parsedEnv.JWT_SECRET,
-    authEncryptionKey: parsedEnv.AUTH_ENCRYPTION_KEY,
-    customerAccessTtlMinutes: parsedEnv.CUSTOMER_ACCESS_TTL_MINUTES,
-    adminAccessTtlMinutes: parsedEnv.ADMIN_ACCESS_TTL_MINUTES,
-    sessionTtlDays: parsedEnv.SESSION_TTL_DAYS,
-    minPasswordLength: parsedEnv.MIN_PASSWORD_LENGTH,
+    auth: {
+      adminEmail: parsedEnv.ADMIN_EMAIL.trim().toLowerCase(),
+      pepper: parsedEnv.AUTH_PEPPER,
+      otpTtlSeconds: parsedEnv.OTP_TTL_SECONDS,
+      otpMaxAttempts: parsedEnv.OTP_MAX_ATTEMPTS,
+      magicLinkTtlSeconds: parsedEnv.MAGIC_LINK_TTL_SECONDS,
+      challengeWindowMinutes: parsedEnv.AUTH_CHALLENGE_WINDOW_MINUTES,
+      challengeLimit: parsedEnv.AUTH_CHALLENGE_LIMIT,
+      customerSessionTtlDays: parsedEnv.CUSTOMER_SESSION_TTL_DAYS,
+      adminSessionTtlDays: parsedEnv.ADMIN_SESSION_TTL_DAYS,
+      customerCookieName: parsedEnv.SESSION_COOKIE_NAME,
+      adminCookieName: parsedEnv.ADMIN_SESSION_COOKIE_NAME,
+      cookieDomain: parsedEnv.SESSION_COOKIE_DOMAIN,
+      cookieSecure: parsedEnv.SESSION_COOKIE_SECURE ?? parsedEnv.ENVIRONMENT === 'production',
+    },
     integrationsMode: parsedEnv.INTEGRATIONS_MODE,
     s2u: {
       baseUrl: parsedEnv.S2U_BASE_URL.replace(/\/+$/, ''),
@@ -209,6 +282,7 @@ export function loadConfig(env: Env): AppConfig {
       provider: parsedEnv.MAIL_PROVIDER,
       from: parsedEnv.MAIL_FROM,
       mailrelay: { url: parsedEnv.MAILRELAY_API_URL, token: parsedEnv.MAILRELAY_TOKEN },
+      debugBody: parsedEnv.MAIL_DEBUG_BODY ?? false,
       sendpulse: {
         clientId: parsedEnv.SENDPULSE_CLIENT_ID,
         clientSecret: parsedEnv.SENDPULSE_CLIENT_SECRET,

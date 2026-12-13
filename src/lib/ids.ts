@@ -10,17 +10,17 @@ export function randomCode(length: number): string {
   return output;
 }
 
-/** Customer-facing payment reference, e.g. `GT-7K4M2Q`. */
+/** Customer-facing payment reference, e.g. `ST-7K4M2Q`. */
 export function paymentReference(): string {
-  return `GT-${randomCode(6)}`;
+  return `ST-${randomCode(6)}`;
 }
 
-/** Customer-facing order number, e.g. `GT-261213-8F3K2`. */
+/** Customer-facing order number, e.g. `ST-261213-8F3K2`. */
 export function orderNumber(now = new Date()): string {
   const year = String(now.getUTCFullYear()).slice(-2);
   const month = String(now.getUTCMonth() + 1).padStart(2, '0');
   const day = String(now.getUTCDate()).padStart(2, '0');
-  return `GT-${year}${month}${day}-${randomCode(5)}`;
+  return `ST-${year}${month}${day}-${randomCode(5)}`;
 }
 
 export function newId(): string {

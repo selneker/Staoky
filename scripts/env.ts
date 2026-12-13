@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 
 /**
- * Loads `.dev.vars` for the scripts that run outside Wrangler (seed, admin
- * bootstrap, OpenAPI export). Never prints values; never overwrites real env.
+ * Loads `.dev.vars` for the scripts that run outside Wrangler (seed, OpenAPI
+ * export). Never prints values; never overwrites real env.
  */
 export function loadDevVars(path = '.dev.vars', override = false): void {
   if (!existsSync(path)) return;

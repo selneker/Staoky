@@ -5,6 +5,7 @@ import type { ServiceContext } from './context';
 import { createSupplierClient } from '../integrations/s2u';
 import { syncCatalog } from './catalog.service';
 import { reconcileDeliveries, submitOrderDelivery } from './delivery.service';
+import { cleanupAuthArtifacts } from './auth.service';
 import { applyPaymentEffect, expireStalePayments, findPaymentsMissingEffect } from './payments.service';
 import { redactOldPaymentEvents } from './sms-ingest.service';
 import { expireSubscriptions } from './subscriptions.service';
@@ -17,6 +18,8 @@ export interface JobReport {
   subscriptionsExpired: number;
   eventsRedacted: number;
   webhooksPruned: number;
+  authChallengesPruned: number;
+  sessionsPruned: number;
 }
 
 /**
@@ -32,6 +35,8 @@ export async function runMaintenance(ctx: ServiceContext): Promise<JobReport> {
     subscriptionsExpired: 0,
     eventsRedacted: 0,
     webhooksPruned: 0,
+    authChallengesPruned: 0,
+    sessionsPruned: 0,
   };
 
   await step('expire_payments', async () => {
@@ -66,6 +71,12 @@ export async function runMaintenance(ctx: ServiceContext): Promise<JobReport> {
       .where(and(lt(webhookEvents.createdAt, cutoff), eq(webhookEvents.status, 'APPLIED')))
       .returning({ id: webhookEvents.id });
     report.webhooksPruned = pruned.length;
+  });
+
+  await step('auth_cleanup', async () => {
+    const removed = await cleanupAuthArtifacts(ctx);
+    report.authChallengesPruned = removed.challenges;
+    report.sessionsPruned = removed.sessions;
   });
 
   logger.info('cron.maintenance', report as unknown as Record<string, unknown>);

@@ -118,3 +118,21 @@ There is no automatic down migration. To undo:
 - [ ] Production migration applied and recorded before deploying code that
       needs it
 - [ ] Backup/PITR window confirmed for destructive changes
+
+## 7. Passwordless authentication migration (0001)
+
+`0001_dapper_mephistopheles.sql` switches the identity model:
+
+- creates `auth_challenges` and the `auth_method` / `auth_purpose` enums;
+- adds `sessions.token_hash` and **deletes existing session rows** (the old
+  refresh tokens are meaningless under cookie sessions — everyone signs in
+  again);
+- drops `customers.password_hash`, `admin_users.password_hash`,
+  `admin_users.totp_secret`, `admin_users.totp_confirmed_at`;
+- drops `auth_tokens` and the `token_kind` enum;
+- makes `customers.phone` and `customers.full_name` nullable (signup is
+  email-only; the profile fills them in later).
+
+Because the drop columns are destructive, deploy the migration and the new
+code together. If the migration must be reverted, restore the branch with Neon
+point-in-time restore — a down migration would not recreate password hashes.

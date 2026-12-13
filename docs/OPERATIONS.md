@@ -1,8 +1,9 @@
 # Operations runbook
 
-Everything here is done through the admin API (`/v1/admin/*`, Bearer token) or
-the database, never by editing the Worker. The admin frontend is a separate
-project; the endpoints below are the contract it uses.
+Everything here is done through the admin API (`/v1/admin/*`, authenticated by
+the `staoky_admin_session` cookie or a bearer session token) or the database,
+never by editing the Worker. The admin frontend is a separate project; the
+endpoints below are the contract it uses.
 
 ## 1. Daily checks (5 minutes)
 
@@ -213,18 +214,28 @@ The second SMS arrives after the first is confirmed: it will not match
 The order keeps its price snapshot and `expected_unit_price`. The supplier may
 answer `PRICE_INCREASED`; resolve as in §4.
 
-## 10. Admin access and 2FA
+## 10. Admin access and sessions
 
-1. `npm run admin:create` (or insert a row) → password.
-2. `POST /v1/auth/admin/login` → access + refresh token.
-3. `POST /v1/admin/totp/setup` → secret + `otpauth://` URL; scan it.
-4. `POST /v1/admin/totp/enable` with a current code.
-5. Subsequent logins require `totpCode`.
+There is exactly one administrator: the address in `ADMIN_EMAIL`. There is no
+password and no admin registration.
 
-The TOTP secret is encrypted with `AUTH_ENCRYPTION_KEY` (AES-GCM). Losing that
-key locks every admin out of 2FA; rotate it only with a planned reset (disable
-2FA first, rotate, re-enroll). Refresh tokens are stored hashed and rotate on
-every use; revoke a lost device by deleting its `sessions` row.
+1. `POST /v1/auth/admin/request` with that email and `method` (OTP or
+   `MAGIC_LINK`). Any other address gets the same 202 answer and no email.
+2. Read the code (`POST /v1/auth/admin/verify`) or open the link
+   (`POST /v1/auth/admin/magic-link/verify`).
+3. The response sets `staoky_admin_session` (7 days, HttpOnly, Secure).
+
+End the session with `POST /v1/auth/logout`. To cut a lost device immediately,
+either log out from another browser or delete the row:
+
+```sql
+delete from sessions where subject_type = 'ADMIN' and revoked_at is null;
+```
+
+`AUTH_PEPPER` is only used for OTP hashes; rotating it cancels pending codes
+and leaves active sessions intact. If the owner's mailbox is compromised,
+change `ADMIN_EMAIL`, revoke all admin sessions, and review `audit_logs` for
+`auth.session_created` and `auth.admin_request_refused`.
 
 ## 11. Runbook for a stuck order (decision tree)
 

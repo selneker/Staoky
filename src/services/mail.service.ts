@@ -9,6 +9,24 @@ export interface MailMessage {
   marketing?: boolean;
 }
 
+export interface SentMail extends MailMessage {
+  sentAt: Date;
+}
+
+/**
+ * In-memory transport for tests (`MAIL_PROVIDER=memory`). It is the only way to
+ * read a generated OTP, because the code itself is never logged.
+ */
+const outbox: SentMail[] = [];
+
+export function mailbox(): SentMail[] {
+  return outbox;
+}
+
+export function clearMailbox(): void {
+  outbox.length = 0;
+}
+
 /**
  * Transactional email goes through Mailrelay; marketing email through SendPulse.
  * Without credentials every message is logged (development), never silently dropped.
@@ -20,7 +38,17 @@ export async function sendMail(config: AppConfig, message: MailMessage): Promise
     return;
   }
   if (config.mail.provider === 'mailrelay') return sendViaMailrelay(config, message);
-  logger.info('mail.console', { to: maskEmail(message.to), subject: message.subject, text: message.text });
+  if (config.mail.provider === 'memory') {
+    outbox.push({ ...message, sentAt: new Date() });
+    return;
+  }
+  // The body (and therefore any OTP) is printed only when development explicitly
+  // opts in with MAIL_DEBUG_BODY=true; production refuses the console provider.
+  logger.info('mail.console', {
+    to: maskEmail(message.to),
+    subject: message.subject,
+    text: config.environment === 'development' && config.mail.debugBody ? message.text : undefined,
+  });
 }
 
 async function sendViaMailrelay(config: AppConfig, message: MailMessage): Promise<void> {

@@ -1,35 +1,58 @@
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
-import type { Db } from '../db/client';
-import { adminUsers, authTokens, customers, sessions } from '../db/schema';
-import { decryptSecret, hashPassword, randomToken, sha256Hex, verifyPassword } from '../lib/crypto';
+import { and, desc, eq, gt, isNull, lt, sql } from 'drizzle-orm';
+import { adminUsers, authChallenges, customers, sessions } from '../db/schema';
+import { hmacSha256Hex, randomDigits, randomToken, sha256Hex, timingSafeEqual } from '../lib/crypto';
 import { AppError } from '../lib/errors';
-import { signAccessToken, verifyAccessToken } from '../lib/jwt';
-import { isMalagasyMobile, normalizeMsisdn } from '../lib/phone';
-import { verifyTotp } from '../lib/totp';
+import { newId } from '../lib/ids';
+import { logger } from '../lib/logger';
+import { audit } from './audit.service';
+import { sendMail } from './mail.service';
 import type { ServiceContext } from './context';
 import type { AdminIdentity, CustomerIdentity } from '../types';
 
-export interface SessionTokens {
-  accessToken: string;
-  refreshToken: string;
-  accessTokenExpiresAt: Date;
-  refreshTokenExpiresAt: Date;
-}
+export type AuthPurpose = 'CUSTOMER' | 'ADMIN';
+export type AuthMethod = 'OTP' | 'MAGIC_LINK';
 
 export interface RequestMeta {
   userAgent?: string | null;
   ip?: string | null;
+  requestId?: string | null;
 }
 
-const ADMIN_AUDIENCE = 'admin' as const;
-const CUSTOMER_AUDIENCE = 'customer' as const;
+export interface AuthSession {
+  token: string;
+  expiresAt: Date;
+  subjectType: AuthPurpose;
+}
+
+export type AuthResult =
+  | { subjectType: 'CUSTOMER'; session: AuthSession; customer: CustomerIdentity }
+  | { subjectType: 'ADMIN'; session: AuthSession; admin: AdminIdentity };
+
+export interface ChallengeResult {
+  accepted: true;
+  method: AuthMethod;
+  expiresAt: Date;
+}
+
+const OTP_LENGTH = 6;
+const CHALLENGE_RETENTION_DAYS = 7;
+
+export function normalizeEmail(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+function maskEmail(value: string): string {
+  const [local, domain] = value.split('@');
+  if (!local || !domain) return '***';
+  return `${local.slice(0, 2)}***@${domain}`;
+}
 
 export function isUniqueViolation(error: unknown): boolean {
   let current: unknown = error;
   for (let depth = 0; depth < 4 && current; depth += 1) {
     if (typeof current === 'object' && current !== null) {
       const code = (current as { code?: unknown }).code;
-      if (code === '23505' || code === '23505'.toString()) return true;
+      if (code === '23505') return true;
       current = (current as { cause?: unknown }).cause;
     } else {
       break;
@@ -38,174 +61,350 @@ export function isUniqueViolation(error: unknown): boolean {
   return false;
 }
 
-export async function registerCustomer(
+/** Keyed hash: the OTP is bound to its challenge so hashes are not reusable. */
+function otpHash(pepper: string, challengeId: string, code: string): Promise<string> {
+  return hmacSha256Hex(pepper, `${challengeId}:${code}`);
+}
+
+/**
+ * Creates an OTP or magic-link challenge and mails it. The answer never varies
+ * with the existence of an account, so it cannot be used to enumerate customers.
+ */
+export async function requestChallenge(
   ctx: ServiceContext,
-  input: { email: string; password: string; fullName: string; phone: string },
+  input: { email: string; method: AuthMethod; purpose: AuthPurpose },
   meta: RequestMeta,
-): Promise<{ customer: CustomerIdentity; tokens: SessionTokens }> {
-  const email = input.email.trim().toLowerCase();
-  const phone = normalizeMsisdn(input.phone);
-  if (!phone || !isMalagasyMobile(phone)) {
-    throw new AppError('VALIDATION_ERROR', 'A valid Malagasy mobile number is required');
-  }
-  assertPasswordPolicy(ctx, input.password);
+): Promise<ChallengeResult> {
+  const email = normalizeEmail(input.email);
+  const { auth } = ctx.config;
+  const ttlSeconds = input.method === 'OTP' ? auth.otpTtlSeconds : auth.magicLinkTtlSeconds;
+  const expiresAt = new Date(Date.now() + ttlSeconds * 1_000);
+  const result: ChallengeResult = { accepted: true, method: input.method, expiresAt };
+  const now = new Date();
 
-  const [existing] = await ctx.db
-    .select({ id: customers.id, email: customers.email, phone: customers.phone })
-    .from(customers)
-    .where(sql`lower(${customers.email}) = ${email} or ${customers.phone} = ${phone}`)
-    .limit(1);
-  if (existing) {
-    throw new AppError('CONFLICT', 'An account already exists with this email or phone number');
+  // The administrator is a single, explicitly configured address.
+  if (input.purpose === 'ADMIN' && email !== auth.adminEmail) {
+    logger.warn('auth.admin_request_refused', { email: maskEmail(email) });
+    await audit(ctx.db, {
+      actorType: 'SYSTEM',
+      action: 'auth.admin_request_refused',
+      targetType: 'admin',
+      metadata: { email: maskEmail(email) },
+      ip: meta.ip ?? null,
+      requestId: meta.requestId ?? null,
+    });
+    return result;
   }
 
-  const passwordHash = await hashPassword(input.password);
-  let created;
+  // Per-email cap: an attacker cannot use us to mail-bomb an address.
+  const windowStart = new Date(now.getTime() - auth.challengeWindowMinutes * 60_000);
+  const [recent] = await ctx.db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(authChallenges)
+    .where(and(eq(authChallenges.email, email), gt(authChallenges.createdAt, windowStart)));
+  if ((recent?.count ?? 0) >= auth.challengeLimit) {
+    logger.warn('auth.challenge_throttled', { purpose: input.purpose });
+    return result;
+  }
+
+  if (input.purpose === 'CUSTOMER') {
+    const [existing] = await ctx.db
+      .select({ status: customers.status })
+      .from(customers)
+      .where(sql`lower(${customers.email}) = ${email}`)
+      .limit(1);
+    if (existing && existing.status !== 'ACTIVE') return result;
+  }
+
+  // Only the newest challenge of a kind stays usable.
+  await ctx.db
+    .update(authChallenges)
+    .set({ consumedAt: now })
+    .where(
+      and(
+        eq(authChallenges.email, email),
+        eq(authChallenges.purpose, input.purpose),
+        eq(authChallenges.method, input.method),
+        isNull(authChallenges.consumedAt),
+      ),
+    );
+
+  const id = newId();
+  const code = input.method === 'OTP' ? randomDigits(OTP_LENGTH) : null;
+  const token = input.method === 'MAGIC_LINK' ? randomToken(32) : null;
+
+  await ctx.db.insert(authChallenges).values({
+    id,
+    email,
+    purpose: input.purpose,
+    method: input.method,
+    codeHash: code ? await otpHash(auth.pepper, id, code) : null,
+    tokenHash: token ? await sha256Hex(token) : null,
+    maxAttempts: auth.otpMaxAttempts,
+    expiresAt,
+    requestedIp: meta.ip ?? null,
+    userAgent: meta.userAgent?.slice(0, 300) ?? null,
+  });
+
+  const minutes = Math.round(ttlSeconds / 60);
   try {
-    [created] = await ctx.db
-      .insert(customers)
-      .values({ email, phone, fullName: input.fullName.trim(), passwordHash })
-      .returning();
+    await sendMail(ctx.config, {
+      to: email,
+      subject: input.method === 'OTP' ? 'Your Staoky sign-in code' : 'Your Staoky sign-in link',
+      text:
+        input.method === 'OTP'
+          ? `Your Staoky sign-in code is ${code}.\n\nIt expires in ${minutes} minutes and can be used once.\nIf you did not ask for it, ignore this message.`
+          : `Open this link to sign in to Staoky:\n\n${ctx.config.appBaseUrl}/auth/magic?token=${token}\n\nIt expires in ${minutes} minutes and can be used once.\nIf you did not ask for it, ignore this message.`,
+    });
   } catch (error) {
-    if (isUniqueViolation(error)) {
-      throw new AppError('CONFLICT', 'An account already exists with this email or phone number');
-    }
-    throw error;
+    // Email is never on the critical path; the challenge simply stays unused.
+    logger.error('auth.mail_failed', {
+      purpose: input.purpose,
+      error: error instanceof Error ? error.message : String(error),
+    });
   }
-  if (!created) throw new AppError('INTERNAL_ERROR', 'Could not create the account');
 
-  const tokens = await issueSession(ctx, 'CUSTOMER', created.id, meta);
+  await audit(ctx.db, {
+    actorType: 'SYSTEM',
+    action: 'auth.challenge_requested',
+    targetType: input.purpose === 'ADMIN' ? 'admin' : 'customer',
+    targetId: id,
+    metadata: { method: input.method, purpose: input.purpose },
+    ip: meta.ip ?? null,
+    requestId: meta.requestId ?? null,
+  });
+
+  return result;
+}
+
+export async function verifyOtp(
+  ctx: ServiceContext,
+  input: { email: string; code: string; purpose: AuthPurpose },
+  meta: RequestMeta,
+): Promise<AuthResult> {
+  const email = normalizeEmail(input.email);
+  const now = new Date();
+  const [challenge] = await ctx.db
+    .select()
+    .from(authChallenges)
+    .where(
+      and(
+        eq(authChallenges.email, email),
+        eq(authChallenges.purpose, input.purpose),
+        eq(authChallenges.method, 'OTP'),
+        isNull(authChallenges.consumedAt),
+        gt(authChallenges.expiresAt, now),
+      ),
+    )
+    .orderBy(desc(authChallenges.createdAt))
+    .limit(1);
+
+  const invalid = new AppError('UNAUTHENTICATED', 'This code is invalid or has expired');
+  if (!challenge || challenge.attempts >= challenge.maxAttempts) {
+    if (challenge) await closeChallenge(ctx, challenge.id);
+    throw invalid;
+  }
+
+  const expected = await otpHash(ctx.config.auth.pepper, challenge.id, input.code);
+  if (!challenge.codeHash || !(await timingSafeEqual(expected, challenge.codeHash))) {
+    const exhausted = challenge.attempts + 1 >= challenge.maxAttempts;
+    await ctx.db
+      .update(authChallenges)
+      .set({ attempts: sql`${authChallenges.attempts} + 1`, ...(exhausted ? { consumedAt: now } : {}) })
+      .where(eq(authChallenges.id, challenge.id));
+    await audit(ctx.db, {
+      actorType: 'SYSTEM',
+      action: 'auth.otp_failed',
+      targetType: 'customer',
+      targetId: challenge.id,
+      metadata: { purpose: input.purpose, attempts: challenge.attempts + 1, exhausted },
+      ip: meta.ip ?? null,
+      requestId: meta.requestId ?? null,
+    });
+    throw invalid;
+  }
+
+  if (!(await consumeChallenge(ctx, challenge.id))) throw invalid;
+  return completeAuth(ctx, { email, purpose: input.purpose }, meta, 'OTP');
+}
+
+export async function verifyMagicLink(
+  ctx: ServiceContext,
+  input: { token: string; purpose: AuthPurpose },
+  meta: RequestMeta,
+): Promise<AuthResult> {
+  const now = new Date();
+  const [challenge] = await ctx.db
+    .select()
+    .from(authChallenges)
+    .where(
+      and(
+        eq(authChallenges.tokenHash, await sha256Hex(input.token)),
+        eq(authChallenges.method, 'MAGIC_LINK'),
+        eq(authChallenges.purpose, input.purpose),
+        isNull(authChallenges.consumedAt),
+        gt(authChallenges.expiresAt, now),
+      ),
+    )
+    .limit(1);
+  if (!challenge) throw new AppError('UNAUTHENTICATED', 'This link is invalid or has expired');
+  if (!(await consumeChallenge(ctx, challenge.id))) {
+    throw new AppError('UNAUTHENTICATED', 'This link was already used');
+  }
+  return completeAuth(ctx, { email: challenge.email, purpose: challenge.purpose }, meta, 'MAGIC_LINK');
+}
+
+async function closeChallenge(ctx: ServiceContext, id: string): Promise<void> {
+  await ctx.db.update(authChallenges).set({ consumedAt: new Date() }).where(eq(authChallenges.id, id));
+}
+
+/** Single-use guarantee: only the first caller flips `consumed_at`. */
+async function consumeChallenge(ctx: ServiceContext, id: string): Promise<boolean> {
+  const consumed = await ctx.db
+    .update(authChallenges)
+    .set({ consumedAt: new Date() })
+    .where(and(eq(authChallenges.id, id), isNull(authChallenges.consumedAt)))
+    .returning({ id: authChallenges.id });
+  return consumed.length > 0;
+}
+
+async function completeAuth(
+  ctx: ServiceContext,
+  input: { email: string; purpose: AuthPurpose },
+  meta: RequestMeta,
+  method: AuthMethod,
+): Promise<AuthResult> {
+  const now = new Date();
+
+  if (input.purpose === 'ADMIN') {
+    if (input.email !== ctx.config.auth.adminEmail) {
+      throw new AppError('FORBIDDEN', 'This address is not the administrator account');
+    }
+    let [admin] = await ctx.db
+      .select()
+      .from(adminUsers)
+      .where(sql`lower(${adminUsers.email}) = ${input.email}`)
+      .limit(1);
+    if (!admin) {
+      try {
+        [admin] = await ctx.db.insert(adminUsers).values({ email: input.email }).returning();
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
+        [admin] = await ctx.db
+          .select()
+          .from(adminUsers)
+          .where(sql`lower(${adminUsers.email}) = ${input.email}`)
+          .limit(1);
+      }
+    }
+    if (!admin) throw new AppError('INTERNAL_ERROR', 'Could not load the administrator account');
+    if (admin.status !== 'ACTIVE') throw new AppError('FORBIDDEN', 'This administrator account is disabled');
+
+    await ctx.db.update(adminUsers).set({ lastLoginAt: now, updatedAt: now }).where(eq(adminUsers.id, admin.id));
+    const session = await createSession(ctx, 'ADMIN', admin.id, meta);
+    await audit(ctx.db, {
+      actorType: 'ADMIN',
+      actorId: admin.id,
+      action: 'auth.session_created',
+      targetType: 'admin',
+      targetId: admin.id,
+      metadata: { method },
+      ip: meta.ip ?? null,
+      requestId: meta.requestId ?? null,
+    });
+    return { subjectType: 'ADMIN', session, admin: { id: admin.id, email: admin.email } };
+  }
+
+  let [customer] = await ctx.db
+    .select()
+    .from(customers)
+    .where(sql`lower(${customers.email}) = ${input.email}`)
+    .limit(1);
+  if (customer && customer.status !== 'ACTIVE') throw new AppError('FORBIDDEN', 'This account is not active');
+  if (!customer) {
+    try {
+      // First verified sign-in creates the account: the email is proven by the challenge.
+      [customer] = await ctx.db
+        .insert(customers)
+        .values({ email: input.email, emailVerifiedAt: now, lastLoginAt: now })
+        .returning();
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      [customer] = await ctx.db
+        .select()
+        .from(customers)
+        .where(sql`lower(${customers.email}) = ${input.email}`)
+        .limit(1);
+    }
+  } else {
+    await ctx.db
+      .update(customers)
+      .set({ emailVerifiedAt: customer.emailVerifiedAt ?? now, lastLoginAt: now, updatedAt: now })
+      .where(eq(customers.id, customer.id));
+  }
+  if (!customer) throw new AppError('INTERNAL_ERROR', 'Could not load the account');
+
+  const session = await createSession(ctx, 'CUSTOMER', customer.id, meta);
+  await audit(ctx.db, {
+    actorType: 'CUSTOMER',
+    actorId: customer.id,
+    action: 'auth.session_created',
+    targetType: 'customer',
+    targetId: customer.id,
+    metadata: { method },
+    ip: meta.ip ?? null,
+    requestId: meta.requestId ?? null,
+  });
+
   return {
-    customer: { id: created.id, email: created.email, phone: created.phone, fullName: created.fullName, status: created.status },
-    tokens,
+    subjectType: 'CUSTOMER',
+    session,
+    customer: {
+      id: customer.id,
+      email: customer.email,
+      phone: customer.phone,
+      fullName: customer.fullName,
+      status: customer.status,
+    },
   };
 }
 
-export async function loginCustomer(
+async function createSession(
   ctx: ServiceContext,
-  input: { email: string; password: string },
-  meta: RequestMeta,
-): Promise<{ customer: CustomerIdentity; tokens: SessionTokens }> {
-  const email = input.email.trim().toLowerCase();
-  const [customer] = await ctx.db.select().from(customers).where(sql`lower(${customers.email}) = ${email}`).limit(1);
-
-  // Always run a hash comparison so a missing account and a wrong password look alike.
-  const stored = customer?.passwordHash ?? 'pbkdf2-sha256$310000$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
-  const valid = await verifyPassword(input.password, stored);
-  if (!customer || !valid) throw new AppError('UNAUTHENTICATED', 'Invalid email or password');
-  if (customer.status !== 'ACTIVE') throw new AppError('FORBIDDEN', 'This account is not active');
-
-  await ctx.db.update(customers).set({ lastLoginAt: new Date() }).where(eq(customers.id, customer.id));
-  const tokens = await issueSession(ctx, 'CUSTOMER', customer.id, meta);
-  return {
-    customer: { id: customer.id, email: customer.email, phone: customer.phone, fullName: customer.fullName, status: customer.status },
-    tokens,
-  };
-}
-
-export async function adminLogin(
-  ctx: ServiceContext,
-  input: { email: string; password: string; totpCode?: string },
-  meta: RequestMeta,
-): Promise<{ admin: AdminIdentity; tokens: SessionTokens }> {
-  const email = input.email.trim().toLowerCase();
-  const [admin] = await ctx.db.select().from(adminUsers).where(sql`lower(${adminUsers.email}) = ${email}`).limit(1);
-  const valid = admin ? await verifyPassword(input.password, admin.passwordHash) : false;
-  if (!admin || !valid) throw new AppError('UNAUTHENTICATED', 'Invalid email or password');
-  if (admin.status !== 'ACTIVE') throw new AppError('FORBIDDEN', 'This administrator account is disabled');
-
-  if (admin.totpSecret && admin.totpConfirmedAt) {
-    if (!input.totpCode) throw new AppError('UNAUTHENTICATED', 'A two-factor code is required');
-    if (!ctx.config.authEncryptionKey) {
-      throw new AppError('INTERNAL_ERROR', 'AUTH_ENCRYPTION_KEY is missing: cannot verify two-factor codes');
-    }
-    const secret = await decryptSecret(admin.totpSecret, ctx.config.authEncryptionKey);
-    if (!(await verifyTotp(secret, input.totpCode))) {
-      throw new AppError('UNAUTHENTICATED', 'Invalid two-factor code');
-    }
-  }
-
-  await ctx.db.update(adminUsers).set({ lastLoginAt: new Date() }).where(eq(adminUsers.id, admin.id));
-  const tokens = await issueSession(ctx, 'ADMIN', admin.id, meta);
-  return { admin: { id: admin.id, email: admin.email }, tokens };
-}
-
-export async function issueSession(
-  ctx: ServiceContext,
-  subjectType: 'CUSTOMER' | 'ADMIN',
+  subjectType: AuthPurpose,
   subjectId: string,
   meta: RequestMeta,
-): Promise<SessionTokens> {
-  const now = Date.now();
-  const ttlMinutes = subjectType === 'ADMIN' ? ctx.config.adminAccessTtlMinutes : ctx.config.customerAccessTtlMinutes;
-  const refreshToken = randomToken(32);
-  const refreshTokenExpiresAt = new Date(now + ctx.config.sessionTtlDays * 86_400_000);
-
+): Promise<AuthSession> {
+  const token = randomToken(32);
+  const ttlDays =
+    subjectType === 'ADMIN' ? ctx.config.auth.adminSessionTtlDays : ctx.config.auth.customerSessionTtlDays;
+  const expiresAt = new Date(Date.now() + ttlDays * 86_400_000);
   await ctx.db.insert(sessions).values({
     subjectType,
     subjectId,
-    refreshHash: await sha256Hex(refreshToken),
-    expiresAt: refreshTokenExpiresAt,
+    tokenHash: await sha256Hex(token),
+    expiresAt,
     userAgent: meta.userAgent?.slice(0, 300) ?? null,
     ip: meta.ip ?? null,
-    lastUsedAt: new Date(now),
+    lastUsedAt: new Date(),
   });
-
-  const { token, expiresAt } = await signAccessToken({
-    subject: subjectId,
-    audience: subjectType === 'ADMIN' ? ADMIN_AUDIENCE : CUSTOMER_AUDIENCE,
-    secret: ctx.config.jwtSecret,
-    ttlSeconds: ttlMinutes * 60,
-  });
-
-  return { accessToken: token, refreshToken, accessTokenExpiresAt: expiresAt, refreshTokenExpiresAt };
+  return { token, expiresAt, subjectType };
 }
 
-export async function refreshSession(ctx: ServiceContext, refreshToken: string): Promise<SessionTokens> {
-  const hash = await sha256Hex(refreshToken);
-  const [row] = await ctx.db.select().from(sessions).where(eq(sessions.refreshHash, hash)).limit(1);
+async function sessionRow(ctx: ServiceContext, token: string, subjectType: AuthPurpose) {
+  const [row] = await ctx.db
+    .select()
+    .from(sessions)
+    .where(and(eq(sessions.tokenHash, await sha256Hex(token)), eq(sessions.subjectType, subjectType)))
+    .limit(1);
   if (!row || row.revokedAt || row.expiresAt <= new Date()) {
-    throw new AppError('UNAUTHENTICATED', 'Refresh token is invalid or expired');
+    throw new AppError('UNAUTHENTICATED', 'Your session has expired, please sign in again');
   }
-
-  const nextRefresh = randomToken(32);
-  const rotated = await ctx.db
-    .update(sessions)
-    .set({ refreshHash: await sha256Hex(nextRefresh), lastUsedAt: new Date() })
-    .where(and(eq(sessions.id, row.id), eq(sessions.refreshHash, hash)))
-    .returning({ id: sessions.id });
-  if (rotated.length === 0) throw new AppError('UNAUTHENTICATED', 'Refresh token was already used');
-
-  const ttlMinutes = row.subjectType === 'ADMIN' ? ctx.config.adminAccessTtlMinutes : ctx.config.customerAccessTtlMinutes;
-  const { token, expiresAt } = await signAccessToken({
-    subject: row.subjectId,
-    audience: row.subjectType === 'ADMIN' ? ADMIN_AUDIENCE : CUSTOMER_AUDIENCE,
-    secret: ctx.config.jwtSecret,
-    ttlSeconds: ttlMinutes * 60,
-  });
-
-  return {
-    accessToken: token,
-    refreshToken: nextRefresh,
-    accessTokenExpiresAt: expiresAt,
-    refreshTokenExpiresAt: row.expiresAt,
-  };
+  return row;
 }
 
-export async function revokeSession(ctx: ServiceContext, refreshToken: string): Promise<void> {
-  const hash = await sha256Hex(refreshToken);
-  await ctx.db.update(sessions).set({ revokedAt: new Date() }).where(eq(sessions.refreshHash, hash));
-}
-
-export async function revokeAllSessions(ctx: ServiceContext, subjectType: 'CUSTOMER' | 'ADMIN', subjectId: string): Promise<void> {
-  await ctx.db
-    .update(sessions)
-    .set({ revokedAt: new Date() })
-    .where(and(eq(sessions.subjectType, subjectType), eq(sessions.subjectId, subjectId), isNull(sessions.revokedAt)));
-}
-
-export async function authenticateCustomer(ctx: ServiceContext, accessToken: string): Promise<CustomerIdentity> {
-  const claims = await verifyAccessToken(accessToken, ctx.config.jwtSecret, CUSTOMER_AUDIENCE);
+export async function authenticateCustomer(ctx: ServiceContext, token: string): Promise<CustomerIdentity> {
+  const row = await sessionRow(ctx, token, 'CUSTOMER');
   const [customer] = await ctx.db
     .select({
       id: customers.id,
@@ -215,84 +414,75 @@ export async function authenticateCustomer(ctx: ServiceContext, accessToken: str
       status: customers.status,
     })
     .from(customers)
-    .where(eq(customers.id, claims.sub))
+    .where(eq(customers.id, row.subjectId))
     .limit(1);
   if (!customer) throw new AppError('UNAUTHENTICATED', 'Account not found');
   if (customer.status !== 'ACTIVE') throw new AppError('FORBIDDEN', 'This account is not active');
   return customer;
 }
 
-export async function authenticateAdmin(ctx: ServiceContext, accessToken: string): Promise<AdminIdentity> {
-  const claims = await verifyAccessToken(accessToken, ctx.config.jwtSecret, ADMIN_AUDIENCE);
+export async function authenticateAdmin(ctx: ServiceContext, token: string): Promise<AdminIdentity> {
+  const row = await sessionRow(ctx, token, 'ADMIN');
   const [admin] = await ctx.db
     .select({ id: adminUsers.id, email: adminUsers.email, status: adminUsers.status })
     .from(adminUsers)
-    .where(eq(adminUsers.id, claims.sub))
+    .where(eq(adminUsers.id, row.subjectId))
     .limit(1);
   if (!admin || admin.status !== 'ACTIVE') throw new AppError('UNAUTHENTICATED', 'Administrator not found or disabled');
   return { id: admin.id, email: admin.email };
 }
 
-/** One-shot token for email verification and password reset. */
-export async function createAuthToken(
-  db: Db,
-  customerId: string,
-  kind: 'EMAIL_VERIFY' | 'PASSWORD_RESET',
-  ttlMinutes: number,
-): Promise<string> {
-  const token = randomToken(32);
-  await db.insert(authTokens).values({
-    customerId,
-    kind,
-    tokenHash: await sha256Hex(token),
-    expiresAt: new Date(Date.now() + ttlMinutes * 60_000),
-  });
-  return token;
-}
-
-export async function consumeAuthToken(
-  db: Db,
-  kind: 'EMAIL_VERIFY' | 'PASSWORD_RESET',
+/** Issues a fresh cookie value for the same session: rotation without re-login. */
+export async function rotateSession(
+  ctx: ServiceContext,
   token: string,
-): Promise<string> {
-  const hash = await sha256Hex(token);
-  const [row] = await db
-    .select()
-    .from(authTokens)
-    .where(and(eq(authTokens.tokenHash, hash), eq(authTokens.kind, kind), isNull(authTokens.usedAt), gt(authTokens.expiresAt, new Date())))
-    .limit(1);
-  if (!row) throw new AppError('VALIDATION_ERROR', 'This link is invalid or has expired');
-
-  const used = await db
-    .update(authTokens)
-    .set({ usedAt: new Date() })
-    .where(and(eq(authTokens.id, row.id), isNull(authTokens.usedAt)))
-    .returning({ id: authTokens.id });
-  if (used.length === 0) throw new AppError('VALIDATION_ERROR', 'This link was already used');
-  return row.customerId;
+  subjectType: AuthPurpose,
+): Promise<AuthSession> {
+  const row = await sessionRow(ctx, token, subjectType);
+  const next = randomToken(32);
+  const ttlDays =
+    subjectType === 'ADMIN' ? ctx.config.auth.adminSessionTtlDays : ctx.config.auth.customerSessionTtlDays;
+  const expiresAt = new Date(Date.now() + ttlDays * 86_400_000);
+  const updated = await ctx.db
+    .update(sessions)
+    .set({ tokenHash: await sha256Hex(next), expiresAt, lastUsedAt: new Date() })
+    .where(and(eq(sessions.id, row.id), eq(sessions.tokenHash, await sha256Hex(token))))
+    .returning({ id: sessions.id });
+  if (updated.length === 0) throw new AppError('UNAUTHENTICATED', 'Your session has expired, please sign in again');
+  return { token: next, expiresAt, subjectType };
 }
 
-export async function resetPassword(ctx: ServiceContext, token: string, password: string): Promise<void> {
-  assertPasswordPolicy(ctx, password);
-  const customerId = await consumeAuthToken(ctx.db, 'PASSWORD_RESET', token);
+/** Revokes at most one session; unknown tokens are silently ignored (logout is idempotent). */
+export async function revokeSession(ctx: ServiceContext, token: string): Promise<boolean> {
+  const revoked = await ctx.db
+    .update(sessions)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(sessions.tokenHash, await sha256Hex(token)), isNull(sessions.revokedAt)))
+    .returning({ id: sessions.id });
+  return revoked.length > 0;
+}
+
+export async function revokeAllSessions(
+  ctx: ServiceContext,
+  subjectType: AuthPurpose,
+  subjectId: string,
+): Promise<void> {
   await ctx.db
-    .update(customers)
-    .set({ passwordHash: await hashPassword(password), updatedAt: new Date() })
-    .where(eq(customers.id, customerId));
-  await revokeAllSessions(ctx, 'CUSTOMER', customerId);
+    .update(sessions)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(sessions.subjectType, subjectType), eq(sessions.subjectId, subjectId), isNull(sessions.revokedAt)));
 }
 
-export async function verifyEmail(ctx: ServiceContext, token: string): Promise<void> {
-  const customerId = await consumeAuthToken(ctx.db, 'EMAIL_VERIFY', token);
-  await ctx.db
-    .update(customers)
-    .set({ emailVerifiedAt: new Date(), updatedAt: new Date() })
-    .where(and(eq(customers.id, customerId), isNull(customers.emailVerifiedAt)));
-}
-
-export function assertPasswordPolicy(ctx: ServiceContext, password: string): void {
-  if (password.length < ctx.config.minPasswordLength) {
-    throw new AppError('VALIDATION_ERROR', `Password must be at least ${ctx.config.minPasswordLength} characters`);
-  }
-  if (password.length > 200) throw new AppError('VALIDATION_ERROR', 'Password is too long');
+/** Cron: drops expired challenges and long-dead sessions. */
+export async function cleanupAuthArtifacts(ctx: ServiceContext): Promise<{ challenges: number; sessions: number }> {
+  const now = Date.now();
+  const staleChallenges = await ctx.db
+    .delete(authChallenges)
+    .where(lt(authChallenges.expiresAt, new Date(now - CHALLENGE_RETENTION_DAYS * 86_400_000)))
+    .returning({ id: authChallenges.id });
+  const staleSessions = await ctx.db
+    .delete(sessions)
+    .where(lt(sessions.expiresAt, new Date(now - 30 * 86_400_000)))
+    .returning({ id: sessions.id });
+  return { challenges: staleChallenges.length, sessions: staleSessions.length };
 }

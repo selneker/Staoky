@@ -7,8 +7,10 @@ export default defineConfig({
     setupFiles: ['test/setup.ts'],
     pool: 'forks',
     poolOptions: { forks: { singleFork: true } },
-    testTimeout: 30_000,
-    hookTimeout: 30_000,
+    // Neon HTTP latency on a low-end connection varies a lot; these tests are
+    // sequential and each request crosses the network.
+    testTimeout: 90_000,
+    hookTimeout: 60_000,
     reporters: ['default'],
   },
 });

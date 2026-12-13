@@ -4,15 +4,27 @@
 ENVIRONMENT=development
 DATABASE_URL=postgresql://user:password@host/db?sslmode=require
 PUBLIC_BASE_URL=http://localhost:8787
+APP_BASE_URL=http://localhost:3000
 CORS_ORIGINS=http://localhost:3000
 
-JWT_SECRET=generate-with-openssl-rand-base64-48
-# Base64 of 32 random bytes: openssl rand -base64 32
-AUTH_ENCRYPTION_KEY=
-MIN_PASSWORD_LENGTH=10
-CUSTOMER_ACCESS_TTL_MINUTES=30
-ADMIN_ACCESS_TTL_MINUTES=120
-SESSION_TTL_DAYS=30
+# Passwordless authentication
+# The only administrator account; its address receives admin codes/magic links.
+ADMIN_EMAIL=owner@staoky.mg
+# >= 32 characters: openssl rand -base64 36
+AUTH_PEPPER=generate-with-openssl-rand-base64-36
+OTP_TTL_SECONDS=600
+OTP_MAX_ATTEMPTS=5
+MAGIC_LINK_TTL_SECONDS=900
+AUTH_CHALLENGE_WINDOW_MINUTES=15
+AUTH_CHALLENGE_LIMIT=5
+CUSTOMER_SESSION_TTL_DAYS=30
+ADMIN_SESSION_TTL_DAYS=7
+SESSION_COOKIE_NAME=staoky_session
+ADMIN_SESSION_COOKIE_NAME=staoky_admin_session
+# Only needed when the frontend lives on another subdomain of the same site.
+SESSION_COOKIE_DOMAIN=
+# Defaults to true in production; never disable it there.
+SESSION_COOKIE_SECURE=
 
 INTEGRATIONS_MODE=fake
 S2U_BASE_URL=https://shop2topup.com/api/endpoints/v1
@@ -26,7 +38,7 @@ MACRODROID_IP_ALLOWLIST=
 PAYMENT_EVENT_RETENTION_DAYS=30
 
 ORANGE_MONEY_NUMBER=
-ORANGE_MONEY_NAME=GasyTopup
+ORANGE_MONEY_NAME=Staoky
 PAYMENT_TTL_MINUTES=30
 PAYMENT_OVERPAY_TOLERANCE_MGA=0
 
@@ -37,8 +49,10 @@ MEMBERSHIP_PREMIUM_MGA=45000
 PREMIUM_TRIAL_DAYS=3
 SUBSCRIPTION_PERIOD_DAYS=30
 
+# console (development only), mailrelay (production), memory (tests)
 MAIL_PROVIDER=console
-MAIL_FROM=GasyTopup <no-reply@gasytopup.mg>
+MAIL_DEBUG_BODY=false
+MAIL_FROM=Staoky <no-reply@staoky.fondeo.store>
 MAILRELAY_API_URL=https://gasy.ipzmarketing.com/api/v1/send_emails
 MAILRELAY_TOKEN=
 SENDPULSE_CLIENT_ID=

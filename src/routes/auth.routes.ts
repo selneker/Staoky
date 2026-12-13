@@ -1,164 +1,171 @@
 import { Hono } from 'hono';
-import { sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { customers } from '../db/schema';
 import { AppError } from '../lib/errors';
-import { logger } from '../lib/logger';
 import { parseJson } from '../lib/validate';
-import { rateLimit } from '../middleware/app';
-import type { AppBindings } from '../types';
 import {
-  adminLogin,
-  createAuthToken,
-  loginCustomer,
-  refreshSession,
-  registerCustomer,
-  resetPassword,
+  clearSessionCookie,
+  rateLimit,
+  readSession,
+  setSessionCookie,
+} from '../middleware/app';
+import {
+  authenticateAdmin,
+  authenticateCustomer,
+  requestChallenge,
   revokeSession,
-  verifyEmail,
+  rotateSession,
+  verifyMagicLink,
+  verifyOtp,
 } from '../services/auth.service';
-import { sendMail } from '../services/mail.service';
-import { audit } from '../services/audit.service';
+import type { AppBindings } from '../types';
 
 const routes = new Hono<AppBindings>();
 
 const emailSchema = z.email().max(254);
-const passwordSchema = z.string().min(8).max(200);
+const methodSchema = z.enum(['OTP', 'MAGIC_LINK']);
+const codeSchema = z.string().trim().regex(/^\d{6}$/, 'The code is six digits');
+const tokenSchema = z.string().trim().min(20).max(200);
 
-const registerSchema = z.object({
-  email: emailSchema,
-  password: passwordSchema,
-  fullName: z.string().trim().min(2).max(120),
-  phone: z.string().trim().min(9).max(20),
-});
+const requestSchema = z.object({ email: emailSchema, method: methodSchema.default('OTP') });
+const otpSchema = z.object({ email: emailSchema, code: codeSchema });
+const magicSchema = z.object({ token: tokenSchema });
 
-const loginSchema = z.object({ email: emailSchema, password: z.string().min(1).max(200) });
-const refreshSchema = z.object({ refreshToken: z.string().min(20).max(200) });
-const forgotSchema = z.object({ email: emailSchema });
-const resetSchema = z.object({ token: z.string().min(20).max(200), password: passwordSchema });
-const verifySchema = z.object({ token: z.string().min(20).max(200) });
-const adminLoginSchema = z.object({
-  email: emailSchema,
-  password: z.string().min(1).max(200),
-  totpCode: z.string().trim().length(6).optional(),
-});
-
-function meta(c: { req: { header: (name: string) => string | undefined } }) {
-  return { userAgent: c.req.header('user-agent') ?? null, ip: c.req.header('cf-connecting-ip') ?? null };
+function meta(c: { req: { header: (name: string) => string | undefined } }, requestId: string) {
+  return {
+    userAgent: c.req.header('user-agent') ?? null,
+    ip: c.req.header('cf-connecting-ip') ?? null,
+    requestId,
+  };
 }
 
-routes.post(
-  '/register',
-  rateLimit({ name: 'auth.register', limit: 5, windowSeconds: 600 }),
-  async (c) => {
-    const body = await parseJson(c.req.raw, registerSchema);
-    const ctx = { db: c.get('db'), config: c.get('config') };
-    const result = await registerCustomer(ctx, body, meta(c));
+const requestLimit = rateLimit({ name: 'auth.request', limit: 10, windowSeconds: 600 });
+const verifyLimit = rateLimit({ name: 'auth.verify', limit: 20, windowSeconds: 600 });
 
-    try {
-      const token = await createAuthToken(ctx.db, result.customer.id, 'EMAIL_VERIFY', 60 * 24);
-      const link = `${ctx.config.publicBaseUrl}/v1/auth/verify-email?token=${encodeURIComponent(token)}`;
-      await sendMail(ctx.config, {
-        to: result.customer.email,
-        subject: 'Confirm your GasyTopup account',
-        text: `Welcome to GasyTopup, ${result.customer.fullName}.\n\nConfirm your email address: ${link}\n\nIf you did not create this account, ignore this message.`,
-      });
-    } catch (error) {
-      logger.error('auth.verification_mail_failed', { error: error instanceof Error ? error.message : String(error) });
-    }
+/* ───────────────────────── customers ───────────────────────── */
 
-    await audit(ctx.db, {
-      actorType: 'CUSTOMER',
-      actorId: result.customer.id,
-      action: 'customer.registered',
-      targetType: 'customer',
-      targetId: result.customer.id,
-      requestId: c.get('requestId'),
-      ip: meta(c).ip,
-    });
-    return c.json({ customer: result.customer, ...result.tokens }, 201);
-  },
-);
-
-routes.post('/login', rateLimit({ name: 'auth.login', limit: 10, windowSeconds: 300 }), async (c) => {
-  const body = await parseJson(c.req.raw, loginSchema);
-  const result = await loginCustomer({ db: c.get('db'), config: c.get('config') }, body, meta(c));
-  return c.json({ customer: result.customer, ...result.tokens });
+/**
+ * Starts a sign-in: always the same answer, whether or not the address has an
+ * account, so the endpoint cannot be used to enumerate customers.
+ */
+routes.post('/request', requestLimit, async (c) => {
+  const body = await parseJson(c.req.raw, requestSchema);
+  const result = await requestChallenge(
+    { db: c.get('db'), config: c.get('config') },
+    { email: body.email, method: body.method, purpose: 'CUSTOMER' },
+    meta(c, c.get('requestId')),
+  );
+  return c.json({ status: 'accepted', ...result }, 202);
 });
 
-routes.post('/refresh', rateLimit({ name: 'auth.refresh', limit: 60, windowSeconds: 300 }), async (c) => {
-  const body = await parseJson(c.req.raw, refreshSchema);
-  const tokens = await refreshSession({ db: c.get('db'), config: c.get('config') }, body.refreshToken);
-  return c.json(tokens);
+routes.post('/verify', verifyLimit, async (c) => {
+  const body = await parseJson(c.req.raw, otpSchema);
+  const result = await verifyOtp(
+    { db: c.get('db'), config: c.get('config') },
+    { email: body.email, code: body.code, purpose: 'CUSTOMER' },
+    meta(c, c.get('requestId')),
+  );
+  if (result.subjectType !== 'CUSTOMER') throw new Error('Unexpected subject for a customer challenge');
+  setSessionCookie(c, 'CUSTOMER', result.session.token, result.session.expiresAt);
+  return c.json({ customer: result.customer, session: { expiresAt: result.session.expiresAt } });
 });
 
-routes.post('/logout', async (c) => {
-  const body = await parseJson(c.req.raw, refreshSchema);
-  await revokeSession({ db: c.get('db'), config: c.get('config') }, body.refreshToken);
-  return c.json({ status: 'ok' });
+routes.post('/magic-link/verify', verifyLimit, async (c) => {
+  const body = await parseJson(c.req.raw, magicSchema);
+  const result = await verifyMagicLink(
+    { db: c.get('db'), config: c.get('config') },
+    { token: body.token, purpose: 'CUSTOMER' },
+    meta(c, c.get('requestId')),
+  );
+  if (result.subjectType !== 'CUSTOMER') throw new AppError('UNAUTHENTICATED', 'This link is not a customer link');
+  setSessionCookie(c, 'CUSTOMER', result.session.token, result.session.expiresAt);
+  return c.json({ customer: result.customer, session: { expiresAt: result.session.expiresAt } });
 });
 
-routes.post('/password/forgot', rateLimit({ name: 'auth.forgot', limit: 5, windowSeconds: 900 }), async (c) => {
-  const body = await parseJson(c.req.raw, forgotSchema);
+/** Current identity, so the frontend can bootstrap without a 401 on first load. */
+routes.get('/session', async (c) => {
   const ctx = { db: c.get('db'), config: c.get('config') };
-  const [customer] = await ctx.db
-    .select({ id: customers.id, email: customers.email, fullName: customers.fullName })
-    .from(customers)
-    .where(sql`lower(${customers.email}) = ${body.email.trim().toLowerCase()}`)
-    .limit(1);
-
-  if (customer) {
-    const token = await createAuthToken(ctx.db, customer.id, 'PASSWORD_RESET', 60);
-    const link = `${ctx.config.publicBaseUrl}/v1/auth/password/reset?token=${encodeURIComponent(token)}`;
-    await sendMail(ctx.config, {
-      to: customer.email,
-      subject: 'Reset your GasyTopup password',
-      text: `Hello ${customer.fullName},\n\nReset your password within one hour: ${link}\n\nIf you did not ask for this, ignore this message; your password is unchanged.`,
-    });
+  try {
+    const { token } = readSession(c, 'CUSTOMER');
+    const customer = await authenticateCustomer(ctx, token);
+    return c.json({ authenticated: true, subjectType: 'CUSTOMER', customer });
+  } catch {
+    /* fall through to the admin cookie */
   }
-  // Same answer whether the address exists or not.
-  return c.json({ status: 'accepted' });
+  try {
+    const { token } = readSession(c, 'ADMIN');
+    const admin = await authenticateAdmin(ctx, token);
+    return c.json({ authenticated: true, subjectType: 'ADMIN', admin });
+  } catch {
+    return c.json({ authenticated: false });
+  }
 });
 
-routes.post('/password/reset', rateLimit({ name: 'auth.reset', limit: 10, windowSeconds: 900 }), async (c) => {
-  const body = await parseJson(c.req.raw, resetSchema);
-  await resetPassword({ db: c.get('db'), config: c.get('config') }, body.token, body.password);
+/** Rotates the cookie value without asking the customer to sign in again. */
+routes.post('/session/rotate', rateLimit({ name: 'auth.rotate', limit: 30, windowSeconds: 600 }), async (c) => {
+  const ctx = { db: c.get('db'), config: c.get('config') };
+  const { token } = readSession(c, 'CUSTOMER');
+  const session = await rotateSession(ctx, token, 'CUSTOMER');
+  setSessionCookie(c, 'CUSTOMER', session.token, session.expiresAt);
+  return c.json({ session: { expiresAt: session.expiresAt } });
+});
+
+/** Revokes whichever sessions the browser presents and clears both cookies. */
+routes.post('/logout', async (c) => {
+  const ctx = { db: c.get('db'), config: c.get('config') };
+  for (const scope of ['CUSTOMER', 'ADMIN'] as const) {
+    try {
+      const { token } = readSession(c, scope);
+      await revokeSession(ctx, token);
+    } catch {
+      /* no session of this kind: nothing to revoke */
+    }
+    clearSessionCookie(c, scope);
+  }
   return c.json({ status: 'ok' });
 });
 
-routes.post('/verify-email', rateLimit({ name: 'auth.verify', limit: 10, windowSeconds: 900 }), async (c) => {
-  const body = await parseJson(c.req.raw, verifySchema);
-  await verifyEmail({ db: c.get('db'), config: c.get('config') }, body.token);
-  return c.json({ status: 'ok' });
+/* ───────────────────────── administrator ───────────────────────── */
+
+routes.post('/admin/request', rateLimit({ name: 'auth.admin_request', limit: 5, windowSeconds: 900 }), async (c) => {
+  const body = await parseJson(c.req.raw, requestSchema);
+  const result = await requestChallenge(
+    { db: c.get('db'), config: c.get('config') },
+    { email: body.email, method: body.method, purpose: 'ADMIN' },
+    meta(c, c.get('requestId')),
+  );
+  return c.json({ status: 'accepted', ...result }, 202);
 });
 
-routes.get('/verify-email', rateLimit({ name: 'auth.verify.get', limit: 10, windowSeconds: 900 }), async (c) => {
-  const token = c.req.query('token');
-  if (!token) throw new AppError('VALIDATION_ERROR', 'Missing token');
-  await verifyEmail({ db: c.get('db'), config: c.get('config') }, token);
-  return c.json({ status: 'ok' });
+routes.post('/admin/verify', verifyLimit, async (c) => {
+  const body = await parseJson(c.req.raw, otpSchema);
+  const result = await verifyOtp(
+    { db: c.get('db'), config: c.get('config') },
+    { email: body.email, code: body.code, purpose: 'ADMIN' },
+    meta(c, c.get('requestId')),
+  );
+  if (result.subjectType !== 'ADMIN') throw new Error('Unexpected subject for an admin challenge');
+  setSessionCookie(c, 'ADMIN', result.session.token, result.session.expiresAt);
+  return c.json({ admin: result.admin, session: { expiresAt: result.session.expiresAt } });
 });
 
-/* ───────────────────────── admin ───────────────────────── */
-
-routes.post('/admin/login', rateLimit({ name: 'auth.admin_login', limit: 10, windowSeconds: 300 }), async (c) => {
-  const body = await parseJson(c.req.raw, adminLoginSchema);
-  const result = await adminLogin({ db: c.get('db'), config: c.get('config') }, body, meta(c));
-  await audit(c.get('db'), {
-    actorType: 'ADMIN',
-    actorId: result.admin.id,
-    action: 'admin.login',
-    requestId: c.get('requestId'),
-    ip: meta(c).ip,
-  });
-  return c.json({ admin: result.admin, ...result.tokens });
+routes.post('/admin/magic-link/verify', verifyLimit, async (c) => {
+  const body = await parseJson(c.req.raw, magicSchema);
+  const result = await verifyMagicLink(
+    { db: c.get('db'), config: c.get('config') },
+    { token: body.token, purpose: 'ADMIN' },
+    meta(c, c.get('requestId')),
+  );
+  if (result.subjectType !== 'ADMIN') throw new AppError('UNAUTHENTICATED', 'This link is not an administrator link');
+  setSessionCookie(c, 'ADMIN', result.session.token, result.session.expiresAt);
+  return c.json({ admin: result.admin, session: { expiresAt: result.session.expiresAt } });
 });
 
-routes.post('/admin/refresh', rateLimit({ name: 'auth.admin_refresh', limit: 60, windowSeconds: 300 }), async (c) => {
-  const body = await parseJson(c.req.raw, refreshSchema);
-  const tokens = await refreshSession({ db: c.get('db'), config: c.get('config') }, body.refreshToken);
-  return c.json(tokens);
+routes.post('/admin/session/rotate', rateLimit({ name: 'auth.admin_rotate', limit: 30, windowSeconds: 600 }), async (c) => {
+  const ctx = { db: c.get('db'), config: c.get('config') };
+  const { token } = readSession(c, 'ADMIN');
+  const session = await rotateSession(ctx, token, 'ADMIN');
+  setSessionCookie(c, 'ADMIN', session.token, session.expiresAt);
+  return c.json({ session: { expiresAt: session.expiresAt } });
 });
-
 
 export default routes;

@@ -11,31 +11,50 @@ and the gaps to close before scaling.
 | Orange Money number + phone | Payments can be diverted / confirmed fraudulently |
 | `MACRODROID_WEBHOOK_SECRET` | Forged payment confirmations → free top-ups |
 | `S2U_WEBHOOK_SECRET` | Forged delivery status updates |
-| `JWT_SECRET` | Session forgery for any customer or admin |
-| `AUTH_ENCRYPTION_KEY` | Decrypt the stored TOTP secrets |
+| `AUTH_PEPPER` | Offline verification of a stolen `auth_challenges` table |
+| Owner mailbox (`ADMIN_EMAIL`) | Administrator impersonation through a magic link |
 | Customer PII (email, phone) | Spam, phishing, account takeover |
 | Admin access | Full business control (prices, refunds, confirmations) |
 
-## 2. Authentication
+## 2. Authentication (passwordless)
 
-### Customers and administrators
+There is no password anywhere: no password column, no hashing on the hot path,
+no reset flow to attack.
 
-- Passwords hashed with **PBKDF2-HMAC-SHA256, 310 000 iterations**, 16-byte
-  random salt, stored as `pbkdf2-sha256$iterations$salt$hash` (base64url).
-  Verification is constant-time. Minimum length is enforced by
-  `MIN_PASSWORD_LENGTH` (>= 8, default 10).
-- Access tokens: **HS256 JWT**, 30 min (customer) / 2 h (admin), with `aud`
-  (`customer` or `admin`), `typ=access`, `iss`, `jti`, `exp`. The audience is
-  checked, so a customer token can never open `/v1/admin/*`.
-- Refresh tokens: 32 random bytes, stored **only as SHA-256 hashes**, rotated
-  on every refresh; reuse of an old token finds nothing. Revoked on logout or
-  by deleting the session row.
-- Admin 2FA: TOTP (SHA-1, 6 digits, 30 s, ±1 window) with a secret encrypted at
-  rest using **AES-GCM** under `AUTH_ENCRYPTION_KEY`. TOTP is required on login
-  once enabled.
-- Email verification and password reset use single-use tokens (hashed in
-  `auth_tokens`) with 24 h / 1 h TTLs. The reset request always answers 200, so
-  it cannot be used to enumerate accounts.
+### Customer and administrator challenges
+
+- **Email OTP**: 6 digits from `crypto.getRandomValues` with rejection sampling
+  (no modulo bias), 10-minute TTL, 5 attempts per challenge. On a wrong code the
+  attempt counter is incremented and the row is closed when exhausted.
+- **Magic link**: 32 random bytes, 15-minute TTL, single use, scoped to
+  `CUSTOMER` or `ADMIN` so a customer link can never open the back-office.
+- Only hashes are stored: `code_hash = HMAC-SHA256(AUTH_PEPPER,
+  challengeId + ":" + code)` and `token_hash = SHA-256(token)`. A database leak
+  alone cannot verify a code or replay a link.
+- Single use is a CAS (`UPDATE … SET consumed_at = now WHERE consumed_at IS
+  NULL`): two parallel verifications cannot both win.
+- Requesting a new OTP closes the previous unconsumed one, so only the latest
+  code works.
+- The request endpoints answer `202 {status:"accepted"}` identically for known
+  and unknown addresses, and a first verification creates the account: they
+  cannot be used to enumerate customers. The admin request endpoint also
+  answers 202 for any address, but only `ADMIN_EMAIL` receives a message.
+- Per-address caps (5 challenges / 15 min, in Postgres) plus per-IP rate limits
+  stop mail bombing.
+- Codes and links are never logged and never returned in an API response;
+  production refuses `MAIL_PROVIDER=console` (development-only transport).
+
+### Sessions
+
+- 32 random bytes in an `HttpOnly` cookie; the server stores only the SHA-256.
+  `Secure` is forced in production and `SameSite=Lax` blocks cross-site use.
+- Customer cookie `staoky_session` (30 days), admin cookie
+  `staoky_admin_session` (7 days). Separate names and subject types: a customer
+  session can never satisfy `requireAdmin`.
+- Rotation (`POST /v1/auth/session/rotate`) issues a new value and invalidates
+  the old one; logout and lost-device handling are immediate because the row is
+  in the database.
+- Expired, revoked, or subject-mismatched rows are rejected on every request.
 
 ### Webhooks
 
@@ -53,10 +72,14 @@ and the gaps to close before scaling.
   not by a wildcard middleware inside a sub-app — mounting a `use('*')`
   sub-app on `/` made Hono apply it to later routes; this was found by the
   integration tests and fixed.
-- Every order/payment read is scoped by `customer_id` from the token, never by
+- Every order/payment read is scoped by `customer_id` from the session, never by
   an id in the body.
+- Cookie-authenticated writes require an allowed `Origin`/`Referer`; a request
+  with no origin is refused, so a third-party page cannot drive the API with a
+  victim's cookie. Bearer clients (no cookie) are exempt by construction.
 - The admin router is entirely behind `requireAdmin`; there is no public
-  registration of administrators.
+  registration of administrators, and only `ADMIN_EMAIL` can obtain an admin
+  session.
 - Supplier credentials and webhook secrets are only read server-side; the
   public `GET /v1/payment-details` exposes the Orange Money number (needed by
   the payment screen) and nothing else.
@@ -72,7 +95,8 @@ and the gaps to close before scaling.
 - Security headers on every response: `X-Content-Type-Options: nosniff`,
   `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`,
   HSTS in production.
-- CORS is an explicit allowlist (`CORS_ORIGINS`); no wildcard in production.
+- CORS is an explicit allowlist (`CORS_ORIGINS`) with `credentials: true`; the
+  response echoes the exact origin, never `*`. No wildcard in production.
 
 ## 5. Idempotency and double-spend protection
 
@@ -89,17 +113,20 @@ This is the highest-risk area, so it is enforced in depth:
 | Duplicate order from a retrying client | optional `idempotencyKey` stored on the order |
 | Multiple pending payments | partial unique index (one `PENDING` per order/subscription) |
 | Trial abuse | CAS on `customers.trial_used_at` |
+| OTP or magic link replayed | `consumed_at` CAS; a new challenge closes the previous one |
+| Session replay after logout | `sessions.revoked_at` checked on every request |
 
 ## 6. Rate limiting
 
 - In-memory fixed-window limiter per Worker isolate (`src/lib/rate-limit.ts`):
-  auth 10/5 min, registration 5/10 min, SMS webhook 120/min, order creation
-  20/5 min, admin 600/min.
+  auth request 10/10 min, verify 20/10 min, rotation 30/10 min, admin request
+  5/15 min, SMS webhook 120/min, order creation 20/10 min, admin 600/min.
+  OTP attempts per challenge are capped in the database (5).
 - This is a convenience layer only; isolate memory is not shared and resets on
   deploy. **Cloudflare WAF rate-limiting rules are the real control** (see
   `docs/DEPLOYMENT.md` §5), plus Bot Fight Mode.
 - Optional hardening: Cloudflare Access (service token) in front of
-  `/v1/admin`, so a stolen admin JWT is not enough from an unknown network.
+  `/v1/admin`, so a stolen admin session is not enough from an unknown network.
 
 ## 7. Secrets management
 
@@ -112,13 +139,17 @@ This is the highest-risk area, so it is enforced in depth:
   or supplier keys. The full SMS is stored in `payment_events.raw_payload` for
   matching/review, then redacted after the retention window.
 - Rotate the MacroDroid and supplier webhook secrets if a phone is lost, and
-  delete the device's admin sessions.
+  revoke the device's admin sessions (delete its `sessions` rows).
+- `AUTH_PEPPER` rotates by invalidating every pending challenge: close them,
+  change the value, deploy. Existing sessions are unaffected (they are hashed
+  with SHA-256, not the pepper).
 
 ## 8. Data protection
 
-- PII stored: email, phone, name, order history, SMS payloads (temporary).
-- Passwords are never stored in clear; tokens only as hashes; TOTP secrets
-  encrypted.
+- PII stored: email, optional phone/name, order history, SMS payloads
+  (temporary).
+- No passwords exist. Session and challenge secrets are stored only as hashes;
+  challenges are deleted 7 days after expiry by the cron.
 - `payment_events.raw_payload` is redacted by the cron after
   `PAYMENT_EVENT_RETENTION_DAYS` (30 default).
 - Deletion requests: `customers.status = 'DELETED'` disables access; anonymise
@@ -143,14 +174,15 @@ This is the highest-risk area, so it is enforced in depth:
    free WAF tier is not enough, add Cloudflare's Rate Limiting rules (already
    the plan) or a Durable Object/KV counter for `/v1/auth/*`.
 2. **Admin network restriction.** Put `/v1/admin` behind Cloudflare Access in
-   production; today only JWT + WAF apply.
+   production; today only the admin session + WAF apply.
 3. **SMS authenticity.** A shared secret protects the webhook, but an attacker
    who obtains it can forge a payment SMS. The reference code + amount +
    dedupe limit the damage; keep the phone number and secret private, and
    reconcile against the Orange Money statement daily.
 4. **No automated PII deletion.** Deletion is a manual procedure (§8).
-5. **No CSRF concerns** (Bearer tokens, no cookies) but the frontend must store
-   tokens safely (memory + refresh rotation, not localStorage if avoidable).
+5. **Email is a hard dependency.** A Mailrelay outage prevents new sign-ins.
+   Monitor bounces and delivery, and keep an alternative transactional provider
+   behind `MAIL_PROVIDER`.
 6. **Observability.** Workers logs are enabled; add alerts (e.g. on
    `REVIEW_REQUIRED` count or cron failures) when the admin dashboard is live.
 7. **Penetration test** before handling significant money: focus on the

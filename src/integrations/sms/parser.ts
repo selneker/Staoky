@@ -8,7 +8,7 @@ export interface SmsParseResult {
   /** Digits only, in Ariary. */
   amount?: string;
   transactionRef?: string;
-  /** Our `GT-XXXXXX` payment reference, when the payer put it in the message. */
+  /** Our `ST-XXXXXX` payment reference, when the payer put it in the message. */
   referenceCode?: string;
   reason?: string;
 }
@@ -64,8 +64,10 @@ function cleanRef(value: string): string {
 }
 
 function extractReferenceCode(message: string): string | null {
-  const match = /\bGT[\s-]?([0-9A-HJKMNP-TV-Z]{6})\b/i.exec(message);
-  return match ? `GT-${match[1]!.toUpperCase()}` : null;
+  // `ST-` is the current prefix; `GT-` stays accepted so a reference already
+  // written down by a customer keeps working.
+  const match = /\b(?:ST|GT)[\s-]?([0-9A-HJKMNP-TV-Z]{6})\b/i.exec(message);
+  return match ? `ST-${match[1]!.toUpperCase()}` : null;
 }
 
 function extractReason(message: string): string | null {

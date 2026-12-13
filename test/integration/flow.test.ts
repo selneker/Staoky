@@ -1,11 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { resetRateLimits } from '../../src/lib/rate-limit';
-import { hashPassword } from '../../src/lib/crypto';
-import { adminUsers, orders, payments, subscriptions } from '../../src/db/schema';
+import { orders, payments, subscriptions } from '../../src/db/schema';
 import { reconcileSupplierOrder } from '../../src/services/delivery.service';
 import { expireStalePayments } from '../../src/services/payments.service';
-import { api, registerCustomer, startPremiumTrial, type Session } from '../helpers/api';
+import { adminSession, api, registerCustomer, startPremiumTrial, type Session } from '../helpers/api';
 import { resetDatabase, seedFixtures, testConfig, testDb, type Fixtures } from '../helpers/db';
 
 let fixtures: Fixtures;
@@ -302,15 +301,7 @@ describe('late and duplicate transfers', () => {
   });
 
   it('lets an administrator confirm an expired payment and approve fulfilment explicitly', async () => {
-    await db.insert(adminUsers).values({
-      email: 'admin-late@example.test',
-      passwordHash: await hashPassword('AdminPassword123'),
-    });
-    const login = await api<{ accessToken: string }>('/v1/auth/admin/login', {
-      body: { email: 'admin-late@example.test', password: 'AdminPassword123' },
-    });
-    expect(login.status).toBe(200);
-    const adminToken = login.body.accessToken;
+    const adminToken = await adminSession();
 
     const session = await registerCustomer();
     await startPremiumTrial(session.token);
@@ -351,17 +342,7 @@ describe('late and duplicate transfers', () => {
 });
 
 describe('admin API', () => {
-  async function createAdmin(email = 'admin@example.test'): Promise<string> {
-    await db.insert(adminUsers).values({
-      email,
-      passwordHash: await hashPassword('AdminPassword123'),
-    });
-    const login = await api<{ accessToken: string }>('/v1/auth/admin/login', {
-      body: { email, password: 'AdminPassword123' },
-    });
-    expect(login.status).toBe(200);
-    return login.body.accessToken;
-  }
+  const createAdmin = adminSession;
 
   it('returns the dashboard to an administrator and refuses customers', async () => {
     const customer = await registerCustomer();

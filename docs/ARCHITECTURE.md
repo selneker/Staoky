@@ -2,7 +2,7 @@
 
 ## 1. Context
 
-GasyTopup sells in-game currency in Madagascar. The original project (Fondeo)
+Staoky sells in-game currency in Madagascar. The original project (Fondeo)
 targets resellers; this one sells directly to players, so the model is:
 
 1. The customer buys a monthly membership (Classic or Premium).
@@ -32,8 +32,8 @@ Constraints that shaped the design:
 ## 2. Runtime topology
 
 ```
-Browser / admin UI
-      │ HTTPS
+Browser / admin UI (staoky.fondeo.store)
+      │ HTTPS + HttpOnly session cookie
       ▼
 Cloudflare (DNS, CDN, WAF, rate limiting)
       │
@@ -42,7 +42,7 @@ Cloudflare Worker  ── HTTP ──► Shop2Topup reseller API v1 (supplier)
   Hono app          ◄─ webhook (HMAC-SHA256)
       │
       ├── Neon Postgres (HTTP driver, pooled)
-      ├── Mailrelay (transactional mail, optional)
+      ├── Mailrelay (transactional email: OTP and magic links)
       └── Cron Triggers:
             */5 * * * *  maintenance
             0 3 * * *    catalogue refresh
@@ -60,7 +60,7 @@ asynchronous step has a persisted state and is retried by the cron job.
 | Entry | `src/worker.ts`, `src/app.ts` | `fetch` + `scheduled`, middleware, route mounting |
 | Config | `src/env.ts` | Zod-validated env; production refuses weak/missing secrets |
 | HTTP | `src/middleware/app.ts` | request id, DB/config injection, auth guards, rate limit, error envelope |
-| Auth | `src/lib/{crypto,jwt,totp}.ts`, `services/auth.service.ts` | PBKDF2 passwords, HS256 access tokens, hashed+rotated refresh sessions, TOTP |
+| Auth | `src/lib/crypto.ts`, `services/auth.service.ts` | Email OTP and magic links (hashed at rest), opaque cookie sessions (hashed, rotated, revocable), single-address admin |
 | Catalogue | `services/catalog.service.ts`, `integrations/s2u/*` | supplier sync, `price = max(price, cost + margin)` |
 | Membership | `services/subscriptions.service.ts` | trial, checkout, activation, selection rules, expiry |
 | Orders | `services/orders.service.ts` | membership/selection checks, price guard, idempotency, cancellation |
@@ -78,9 +78,10 @@ Twenty tables in `src/db/schema.ts`. The important ones:
 
 | Table | Notes |
 | --- | --- |
-| `customers` | email (unique, case-insensitive), phone, `trial_used_at` (CAS guard) |
-| `admin_users` | password hash, encrypted TOTP secret, status |
-| `sessions` | refresh token **hash**, rotated on use, subject type customer/admin |
+| `customers` | email (unique, case-insensitive), optional phone/name, `trial_used_at` (CAS guard) |
+| `admin_users` | the single administrator row (email + status only) |
+| `auth_challenges` | OTP / magic-link requests: keyed code hash, token hash, attempts, expiry, single-use marker |
+| `sessions` | opaque session token **hash**, expiry, revocation, subject type customer/admin |
 | `membership_plans` | `game_limit` null = all games, `trial_days` |
 | `subscriptions` | one current subscription per customer (partial unique index), `last_payment_id` unique idempotency guard |
 | `subscription_game_selections` | chosen games for a subscription |
@@ -138,7 +139,7 @@ PENDING ──SMS matched + amount ok──► CONFIRMED ──effect applied─
 
 Matching order of precedence (`sms-ingest.service.ts`):
 
-1. **Reference code** `GT-XXXXXX` found in the SMS message → the payment with
+1. **Reference code** `ST-XXXXXX` found in the SMS message → the payment with
    that reference, still pending or expired less than 24 h ago. Wrong amount →
    `AMOUNT_MISMATCH`, never confirm.
 2. **Payer phone + exact expected amount + open within 24 h** and payment still
@@ -177,12 +178,18 @@ process dies between confirmation and effect, the cron retries the effect.
 ## 8. Request pipeline
 
 ```
-contextMiddleware → CORS → route middleware (auth, rate limit) → handler
+contextMiddleware → CORS → route middleware (session, CSRF, rate limit) → handler
                                                          │
                               AppError / ZodError / HTTPException
                                                          ▼
                                    JSON error envelope {error:{code,message,requestId}}
 ```
+
+`requireCustomer` / `requireAdmin` accept the session cookie or an
+`Authorization: Bearer` token, resolve the SHA-256 of the token against
+`sessions`, and reject revoked or expired rows. A cookie-authenticated write is
+only accepted when `Origin`/`Referer` is one of `CORS_ORIGINS`, which together
+with `SameSite=Lax` is the CSRF defence.
 
 Responses carry `X-Request-Id` (Cloudflare `cf-ray` when present), security
 headers, and private/no-store caching on authenticated routes. Errors never
@@ -205,6 +212,11 @@ Trade-off: no Prisma Studio-grade tooling and no `db.transaction()` over the
 HTTP driver. Multi-statement atomicity uses `db.batch()` (one HTTP transaction)
 plus compare-and-set updates and idempotent steps; this is documented in the
 service code.
+
+`src/db/schema.ts` is the schema of record for Staoky (the equivalent of the
+`schema.prisma` file). It is independent from Fondeo: its own database, its own
+migrations (`drizzle/`), its own credentials. Adding a model means editing that
+file and generating a migration, as described in `docs/MIGRATIONS.md`.
 
 ### ADR-002 — Cloudflare Workers, no VPS
 
@@ -248,6 +260,38 @@ retry effects, poll supplier orders, expire payments and subscriptions. Fewer
 moving parts, no extra product to configure, and the retry semantics are
 explicit in code and testable.
 
+### ADR-007 — Passwordless authentication (email OTP + magic link)
+
+**Status:** accepted; replaces password authentication entirely.
+
+Passwords bring hashing cost, reset flows, credential stuffing and a column we
+should never have to protect. Proving control of an email address with a
+single-use 6-digit code (10 min, 5 attempts) or a single-use magic link
+(15 min) is enough for a consumer shop, and it removes the reset attack surface.
+Only keyed OTP hashes and token hashes are stored; the code is never logged or
+returned by the API. Accounts are created on the first successful verification,
+so the request endpoint answers identically for known and unknown addresses and
+cannot be used for enumeration. Per-address request caps (database) and per-IP
+rate limits (edge) prevent mail bombing and brute force. The single
+administrator is restricted to `ADMIN_EMAIL`: any other address gets the same
+202 answer and no email.
+
+Trade-off: sign-in depends on email delivery. Mailrelay is required in
+production, and a delivery outage blocks new sessions (existing sessions keep
+working). The owner's mailbox is a single point of failure for the back-office;
+keep it secured and use a provider with strong account protection.
+
+### ADR-008 — Opaque cookie sessions instead of JWTs
+
+The session cookie holds 32 random bytes; the database stores only their
+SHA-256. Every request is one indexed lookup, so a session can be revoked
+immediately (logout, lost device, incident) — something a stateless JWT cannot
+do without a denylist. The cookie is `HttpOnly`, `Secure` in production, and
+`SameSite=Lax`; the value rotates on demand (`/v1/auth/session/rotate`) and has
+a fixed expiry (30 days customer, 7 days admin). API clients can send the same
+value as a bearer token. The cost is one database round trip per authenticated
+request, which Neon's HTTP driver makes cheap and predictable.
+
 ## 10. Failure modes and invariants
 
 | Failure | Behaviour |
@@ -260,3 +304,7 @@ explicit in code and testable.
 | Two crons run at once | Every transition is CAS; the loser is a no-op |
 | Customer pays after the order expired | Payment confirmed, order `REVIEW_REQUIRED`, admin refunds |
 | Supplier product disappears | Order `REVIEW_REQUIRED` with `PRODUCT_MISSING` |
+| Customer pays after the order expired | Payment confirmed, order `REVIEW_REQUIRED`; admin approves fulfilment or refunds |
+| Email delivery is down | No new sessions; challenges expire unused, existing sessions still work |
+| Session cookie stolen | Revocable server-side (`logout`, admin deletes the row); admin sessions are separate and shorter-lived |
+| OTP guessed | 6 digits, 5 attempts per challenge, per-IP rate limit, keyed hash on the server |

@@ -1,5 +1,5 @@
 {
-  "name": "gasy-topup-api",
+  "name": "staoky-api",
   "version": "0.1.0",
   "private": true,
   "description": "Backend for a direct-to-customer gaming top-up store (Madagascar): memberships, Orange Money, MacroDroid and Shop2Topup.",
@@ -20,7 +20,6 @@
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx src/db/seed.ts",
-    "admin:create": "tsx scripts/create-admin.ts",
     "openapi:export": "tsx scripts/export-openapi.ts",
     "smoke:s2u": "tsx scripts/smoke-s2u.ts"
   },

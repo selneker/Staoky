@@ -1,11 +1,14 @@
 import type { AppConfig } from './env';
 import type { Db } from './db/client';
 
+export type SessionScope = 'CUSTOMER' | 'ADMIN';
+
 export interface CustomerIdentity {
   id: string;
   email: string;
-  phone: string;
-  fullName: string;
+  /** Null until the customer fills in the profile: signup is email-only. */
+  phone: string | null;
+  fullName: string | null;
   status: 'ACTIVE' | 'SUSPENDED' | 'DELETED';
 }
 
@@ -22,6 +25,8 @@ export type AppBindings = {
     config: AppConfig;
     customer?: CustomerIdentity;
     admin?: AdminIdentity;
+    customerSessionToken?: string;
+    adminSessionToken?: string;
   };
 };
 

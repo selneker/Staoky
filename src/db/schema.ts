@@ -19,8 +19,10 @@ import {
 
 export const customerStatusEnum = pgEnum('customer_status', ['ACTIVE', 'SUSPENDED', 'DELETED']);
 export const adminStatusEnum = pgEnum('admin_status', ['ACTIVE', 'DISABLED']);
-export const tokenKindEnum = pgEnum('token_kind', ['EMAIL_VERIFY', 'PASSWORD_RESET']);
 export const sessionSubjectEnum = pgEnum('session_subject', ['CUSTOMER', 'ADMIN']);
+/** Who a passwordless challenge is for. Admin challenges are restricted to ADMIN_EMAIL. */
+export const authPurposeEnum = pgEnum('auth_purpose', ['CUSTOMER', 'ADMIN']);
+export const authMethodEnum = pgEnum('auth_method', ['OTP', 'MAGIC_LINK']);
 
 export const subscriptionStatusEnum = pgEnum('subscription_status', [
   'PENDING_PAYMENT',
@@ -97,15 +99,12 @@ export const webhookSourceEnum = pgEnum('webhook_source', ['SHOP2TOPUP']);
 
 /* ───────────────────────── identity ───────────────────────── */
 
+/** The platform has exactly one administrator; the email must equal ADMIN_EMAIL. */
 export const adminUsers = pgTable(
   'admin_users',
   {
     id: uuid('id').primaryKey().defaultRandom(),
     email: text('email').notNull(),
-    passwordHash: text('password_hash').notNull(),
-    /** AES-GCM ciphertext of the TOTP secret (never stored in clear). */
-    totpSecret: text('totp_secret'),
-    totpConfirmedAt: timestamp('totp_confirmed_at', { withTimezone: true }),
     status: adminStatusEnum('status').notNull().default('ACTIVE'),
     lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -119,9 +118,10 @@ export const customers = pgTable(
   {
     id: uuid('id').primaryKey().defaultRandom(),
     email: text('email').notNull(),
-    phone: text('phone').notNull(),
-    fullName: text('full_name').notNull(),
-    passwordHash: text('password_hash').notNull(),
+    /** Collected later in the profile: passwordless signup only knows the email. */
+    phone: text('phone'),
+    fullName: text('full_name'),
+    /** Set the first time an email OTP or magic link is verified. */
     emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
     status: customerStatusEnum('status').notNull().default('ACTIVE'),
     /** A customer can start the premium trial at most once. */
@@ -136,32 +136,45 @@ export const customers = pgTable(
   ],
 );
 
-export const authTokens = pgTable(
-  'auth_tokens',
+/**
+ * One row per OTP / magic-link request. Only hashes are stored: an OTP cannot be
+ * recovered from the database, and a leaked database does not leak sessions.
+ */
+export const authChallenges = pgTable(
+  'auth_challenges',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    customerId: uuid('customer_id')
-      .notNull()
-      .references(() => customers.id, { onDelete: 'cascade' }),
-    kind: tokenKindEnum('kind').notNull(),
-    tokenHash: text('token_hash').notNull(),
+    /* Lowercased at insertion: matches the case-insensitive customer index. */
+    email: text('email').notNull(),
+    purpose: authPurposeEnum('purpose').notNull(),
+    method: authMethodEnum('method').notNull(),
+    /** HMAC(pepper, challengeId:code) for OTP challenges, null for magic links. */
+    codeHash: text('code_hash'),
+    /** SHA-256 of the magic-link token, null for OTP challenges. */
+    tokenHash: text('token_hash'),
+    attempts: integer('attempts').notNull().default(0),
+    maxAttempts: integer('max_attempts').notNull().default(5),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-    usedAt: timestamp('used_at', { withTimezone: true }),
+    consumedAt: timestamp('consumed_at', { withTimezone: true }),
+    requestedIp: text('requested_ip'),
+    userAgent: text('user_agent'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex('auth_tokens_hash_key').on(t.tokenHash),
-    index('auth_tokens_customer_idx').on(t.customerId, t.kind),
+    uniqueIndex('auth_challenges_token_key').on(t.tokenHash),
+    index('auth_challenges_lookup_idx').on(t.email, t.purpose, t.method, t.createdAt),
+    index('auth_challenges_expiry_idx').on(t.expiresAt),
   ],
 );
 
+/** Opaque cookie session. Only the SHA-256 of the cookie value is stored. */
 export const sessions = pgTable(
   'sessions',
   {
     id: uuid('id').primaryKey().defaultRandom(),
     subjectType: sessionSubjectEnum('subject_type').notNull(),
     subjectId: uuid('subject_id').notNull(),
-    refreshHash: text('refresh_hash').notNull(),
+    tokenHash: text('token_hash').notNull(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     userAgent: text('user_agent'),
@@ -170,7 +183,7 @@ export const sessions = pgTable(
     lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
   },
   (t) => [
-    uniqueIndex('sessions_refresh_key').on(t.refreshHash),
+    uniqueIndex('sessions_token_key').on(t.tokenHash),
     index('sessions_subject_idx').on(t.subjectType, t.subjectId),
   ],
 );

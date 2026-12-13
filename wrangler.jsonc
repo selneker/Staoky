@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "gasy-topup-api",
+  "name": "staoky-api",
   "main": "src/worker.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -13,6 +13,7 @@
     "INTEGRATIONS_MODE": "fake",
     "S2U_BASE_URL": "https://shop2topup.com/api/endpoints/v1",
     "PUBLIC_BASE_URL": "http://localhost:8787",
+    "APP_BASE_URL": "http://localhost:3000",
     "CORS_ORIGINS": "http://localhost:3000",
     "ENABLE_API_DOCS": "true"
   },
@@ -22,8 +23,12 @@
         "ENVIRONMENT": "production",
         "INTEGRATIONS_MODE": "live",
         "S2U_BASE_URL": "https://shop2topup.com/api/endpoints/v1",
-        "PUBLIC_BASE_URL": "https://api.gasytopup.mg",
-        "CORS_ORIGINS": "https://gasytopup.mg,https://www.gasytopup.mg",
+        /* Temporary domain; swap for the independent domain without code changes. */
+        "PUBLIC_BASE_URL": "https://api.staoky.fondeo.store",
+        "APP_BASE_URL": "https://staoky.fondeo.store",
+        "CORS_ORIGINS": "https://staoky.fondeo.store",
+        "MAIL_PROVIDER": "mailrelay",
+        "MAIL_FROM": "Staoky <no-reply@staoky.fondeo.store>",
         "ENABLE_API_DOCS": "false"
       }
     }

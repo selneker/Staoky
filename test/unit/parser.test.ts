@@ -25,7 +25,7 @@ describe('SMS parser', () => {
     expect(parsed.amount).toBe('42000');
     expect(parsed.payerNumber).toBe('0341234567');
     expect(parsed.transactionRef).toBe('PP261213.1022.1234');
-    expect(parsed.referenceCode).toBe('GT-7K4M2Q');
+    expect(parsed.referenceCode).toBe('ST-7K4M2Q');
   });
 
   it('parses an MVola transfer (spaced amount, Ref field)', () => {
@@ -35,7 +35,7 @@ describe('SMS parser', () => {
     expect(parsed.amount).toBe('65900');
     expect(parsed.payerNumber).toBe('0349876543');
     expect(parsed.transactionRef).toBe('1217721001');
-    expect(parsed.referenceCode).toBe('GT-AB12CD');
+    expect(parsed.referenceCode).toBe('ST-AB12CD');
   });
 
   it('ignores messages from unknown senders', () => {
@@ -56,6 +56,6 @@ describe('SMS parser', () => {
       message: 'Transfert recu... GT 7k4m2q',
     });
     expect(parsed.status).toBe('UNKNOWN');
-    expect(parsed.referenceCode).toBe('GT-7K4M2Q');
+    expect(parsed.referenceCode).toBe('ST-7K4M2Q');
   });
 });

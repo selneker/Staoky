@@ -7,7 +7,7 @@ Worker:
 - `GET /openapi.json` — the document (disabled in production by default)
 - `GET /docs` — Swagger UI
 
-Base URL: `https://api.gasytopup.mg` (local: `http://localhost:8787`).
+Base URL: `https://api.staoky.fondeo.store` (local: `http://localhost:8787`).
 All request and response bodies are JSON. Money is always an integer number of
 Ariary (`amountMga`, `priceMga`, `totalMga`). IDs are UUIDs. Timestamps are
 ISO 8601 UTC strings.
@@ -28,9 +28,9 @@ ISO 8601 UTC strings.
 | HTTP | `code` | Meaning |
 | --- | --- | --- |
 | 400 | `VALIDATION_ERROR` | Zod validation failed |
-| 401 | `UNAUTHENTICATED` | Missing/invalid/expired token or webhook secret |
+| 401 | `UNAUTHENTICATED` | Missing/invalid/expired session or webhook secret |
 | 402 | `MEMBERSHIP_REQUIRED` | No active membership / plan does not allow the game |
-| 403 | `FORBIDDEN` / `GAME_NOT_ALLOWED` | Disabled account, game outside the selection |
+| 403 | `FORBIDDEN` / `GAME_NOT_ALLOWED` | Disabled account, foreign origin, or game outside the selection |
 | 404 | `NOT_FOUND` | Resource does not exist (or is not yours) |
 | 409 | `CONFLICT` | State prevents the action (already paid, selection used…) |
 | 422 | `PLAYER_NOT_FOUND` | Supplier rejected the player ID |
@@ -42,12 +42,17 @@ Every response carries `X-Request-Id`; quote it in support requests.
 ## Typical customer journey
 
 ```http
-POST /v1/auth/register
-{ "email": "a@b.mg", "password": "…", "fullName": "…", "phone": "0341234567" }
-→ 201 { customer, accessToken, refreshToken, ... }
+POST /v1/auth/request
+{ "email": "a@b.mg", "method": "OTP" }
+→ 202 { status: "accepted", method: "OTP", expiresAt }
 
-POST /v1/me/membership/trial          # Premium, once
-Authorization: Bearer <accessToken>
+# The customer reads the 6-digit code in their inbox:
+POST /v1/auth/verify
+{ "email": "a@b.mg", "code": "123456" }
+→ 200 { customer, session: { expiresAt } }
+   Set-Cookie: staoky_session=…; HttpOnly; Secure; SameSite=Lax
+
+POST /v1/me/membership/trial          # Premium, once; the cookie is sent automatically
 
 POST /v1/player/verify
 { "productId": "<uuid>", "playerId": "123456789", "requirements": {} }
@@ -57,7 +62,7 @@ POST /v1/orders
 { "productId": "<uuid>", "playerId": "123456789", "idempotencyKey": "<uuid>" }
 → 201 {
     order: { id, orderNumber, status: "AWAITING_PAYMENT", totalMga, expiresAt },
-    payment: { reference: "GT-7K4M2Q", amountMga, expiresAt },
+    payment: { reference: "ST-7K4M2Q", amountMga, expiresAt },
     instructions: { number, accountName, reference, steps }
   }
 ```
@@ -66,9 +71,16 @@ The customer transfers the exact amount with the reference, the backend
 confirms and delivers on its own. Poll `GET /v1/orders/{id}` for status and
 timeline.
 
-Authentication: send `Authorization: Bearer <accessToken>` on every customer
-and admin call. Refresh with `POST /v1/auth/refresh` and rotate the refresh
-token; `POST /v1/auth/logout` revokes it.
+Authentication: the browser sends the `HttpOnly` cookie automatically (use
+`credentials: "include"`). Non-browser clients may send the same session value
+as `Authorization: Bearer <token>`. `POST /v1/auth/session/rotate` rotates the
+cookie, `POST /v1/auth/logout` revokes it. Cookie-authenticated writes must
+carry an allowed `Origin`; requests without one are refused.
+
+The administrator signs in through `/v1/auth/admin/request` +
+`/v1/auth/admin/verify` (or the magic-link variant) with the single
+`ADMIN_EMAIL`; the `staoky_admin_session` cookie is separate from the customer
+one.
 
 ## Route groups
 
@@ -76,9 +88,9 @@ token; `POST /v1/auth/logout` revokes it.
 | --- | --- | --- |
 | `GET /v1/health` | none | Liveness (`?deep=1` also checks the database) |
 | `GET /v1/games`, `/v1/games/{code}`, `/v1/plans`, `/v1/payment-details` | none | Catalogue and payment screen data |
-| `POST /v1/auth/register|login|refresh|logout` | none | Customer sessions |
-| `POST /v1/auth/password/forgot|reset`, `/verify-email` | none | Account recovery |
-| `POST /v1/auth/admin/login`, `/admin/refresh` | none | Admin sessions |
+| `POST /v1/auth/request|verify|magic-link/verify` | none | Passwordless customer sign-in |
+| `GET /v1/auth/session`, `POST /v1/auth/session/rotate|logout` | cookie/bearer | Session state, rotation, revocation |
+| `POST /v1/auth/admin/request|verify|magic-link/verify` | none | Administrator sign-in (owner address only) |
 | `/v1/me*` | customer | Profile, membership, trial, checkout, selection, cancel |
 | `/v1/player/verify` | customer | Supplier player-ID check (cached) |
 | `/v1/orders*` | customer | Create, list, detail, cancel |
@@ -96,9 +108,10 @@ token; `POST /v1/auth/logout` revokes it.
 | `GET /v1/admin/orders`, `/:id` | Orders with supplier transaction + timeline |
 | `POST /v1/admin/orders/:id/reconcile` | Poll the supplier now |
 | `POST /v1/admin/orders/:id/retry` | Retry delivery (same supplier UUID) |
+| `POST /v1/admin/orders/:id/approve-late-payment` | Fulfil an order paid after expiry |
 | `POST /v1/admin/orders/:id/refund` | Record a refund |
 | `GET /v1/admin/payments` | Payments with filters |
-| `POST /v1/admin/payments/:id/confirm` | Manual confirmation (SMS lost) |
+| `POST /v1/admin/payments/:id/confirm` | Manual confirmation (SMS lost, or late) |
 | `POST /v1/admin/payments/:id/reject` | Refuse a pending payment |
 | `GET /v1/admin/payment-events` | SMS events incl. unmatched |
 | `POST /v1/admin/payment-events/:id/match` | Attach an SMS to a payment |
@@ -108,8 +121,7 @@ token; `POST /v1/auth/logout` revokes it.
 | `GET/PATCH /v1/admin/games`, `/products`, `/plans` | Catalogue and pricing |
 | `GET/PUT /v1/admin/settings` | FX rate, margin, Orange Money number |
 | `GET /v1/admin/subscriptions`, `/:id/selections` | Memberships |
-| `GET /v1/admin/audit-logs` | Audit trail |
-| `POST /v1/admin/totp/setup|enable|disable` | Admin 2FA |
+| `GET /v1/admin/audit-logs` | Audit trail (including every auth event) |
 
 ## Status enums
 

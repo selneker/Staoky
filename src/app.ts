@@ -24,12 +24,13 @@ export function createApp() {
   app.use(
     '*',
     cors({
+      // Exact origin echo: sessions travel in cookies, so `*` is never allowed.
       origin: (origin, c) => {
-        if (!origin) return '*';
         const config = resolveConfig(c.env);
         if (config.corsOrigins.includes('*')) return origin;
         return config.corsOrigins.includes(origin) ? origin : null;
       },
+      credentials: true,
       allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowHeaders: ['Authorization', 'Content-Type', 'X-Request-Id', 'X-Sms-Gateway-Secret'],
       exposeHeaders: ['X-Request-Id', 'X-RateLimit-Limit', 'X-RateLimit-Remaining', 'Retry-After'],
@@ -42,7 +43,7 @@ export function createApp() {
 
   app.get('/', (c) =>
     c.json({
-      service: 'GasyTopup API',
+      service: 'Staoky API',
       version: '1.0.0',
       docs: c.get('config').docsEnabled ? '/docs' : null,
       openapi: c.get('config').docsEnabled ? '/openapi.json' : null,

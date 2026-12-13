@@ -54,12 +54,12 @@ describe('phone', () => {
 
 describe('identifiers', () => {
   it('builds a readable payment reference', () => {
-    expect(paymentReference()).toMatch(/^GT-[0-9A-HJKMNP-TV-Z]{6}$/);
+    expect(paymentReference()).toMatch(/^ST-[0-9A-HJKMNP-TV-Z]{6}$/);
   });
 
   it('stamps the order number with the UTC date', () => {
     const number = orderNumber(new Date('2026-12-13T23:59:00Z'));
-    expect(number).toMatch(/^GT-261213-[0-9A-HJKMNP-TV-Z]{5}$/);
+    expect(number).toMatch(/^ST-261213-[0-9A-HJKMNP-TV-Z]{5}$/);
   });
 });
 
