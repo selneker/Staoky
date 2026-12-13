@@ -300,6 +300,54 @@ describe('late and duplicate transfers', () => {
     expect(review?.failureCode).toBe('PAYMENT_AFTER_EXPIRY');
     expect(review?.deliveredAt).toBeNull();
   });
+
+  it('lets an administrator confirm an expired payment and approve fulfilment explicitly', async () => {
+    await db.insert(adminUsers).values({
+      email: 'admin-late@example.test',
+      passwordHash: await hashPassword('AdminPassword123'),
+    });
+    const login = await api<{ accessToken: string }>('/v1/auth/admin/login', {
+      body: { email: 'admin-late@example.test', password: 'AdminPassword123' },
+    });
+    expect(login.status).toBe(200);
+    const adminToken = login.body.accessToken;
+
+    const session = await registerCustomer();
+    await startPremiumTrial(session.token);
+    const created = await createVerifiedOrder(session);
+
+    await db
+      .update(payments)
+      .set({ expiresAt: new Date(Date.now() - 60_000) })
+      .where(eq(payments.reference, created.payment.reference));
+    await expireStalePayments({ db, config: testConfig() });
+    const [payment] = await db.select().from(payments).where(eq(payments.reference, created.payment.reference));
+    expect(payment?.status).toBe('EXPIRED');
+
+    const confirmed = await api<{ effect: { reviewRequired: boolean } }>(
+      `/v1/admin/payments/${payment!.id}/confirm`,
+      { token: adminToken, body: { reason: 'Orange Money statement line 2026-12-13' } },
+    );
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.effect.reviewRequired).toBe(true);
+
+    const [review] = await db.select().from(orders).where(eq(orders.id, created.order.id));
+    expect(review?.status).toBe('REVIEW_REQUIRED');
+    expect(review?.failureCode).toBe('PAYMENT_AFTER_EXPIRY');
+
+    const approved = await api<{ outcome: string }>(`/v1/admin/orders/${created.order.id}/approve-late-payment`, {
+      token: adminToken,
+      body: { reason: 'Customer paid late, goods still available' },
+    });
+    expect(approved.status).toBe(200);
+    expect(approved.body.outcome).toBe('PENDING');
+
+    const [submitted] = await db.select().from(orders).where(eq(orders.id, created.order.id));
+    expect(submitted?.status).toBe('SUBMITTED');
+
+    const reconciled = await reconcileSupplierOrder({ db, config: testConfig() }, created.order.id, true);
+    expect(reconciled.outcome).toBe('DELIVERED');
+  });
 });
 
 describe('admin API', () => {
@@ -348,6 +396,49 @@ describe('admin API', () => {
 
     const [order] = await db.select().from(orders).where(eq(orders.id, created.order.id));
     expect(order?.status).toBe('SUBMITTED');
+  });
+
+  it('lets an administrator attach an unmatched SMS to a pending payment', async () => {
+    const customer = await registerCustomer();
+    await startPremiumTrial(customer.token);
+    const created = await createVerifiedOrder(customer);
+    const adminToken = await createAdmin();
+
+    // Unknown reference code: stored as UNMATCHED, never auto-delivered.
+    const ingested = await sendSms(
+      `Vous avez recu un transfert de ${created.order.totalMga}Ar venant du 0341234567. ` +
+        'Trans Id: PP261213.1010.9999. Raison: GT-ZZZZZZ',
+    );
+    expect(ingested.body.status).toBe('UNMATCHED');
+
+    const events = await api<{ events: Array<{ id: string; status: string; paymentId: string | null }> }>(
+      '/v1/admin/payment-events?status=UNMATCHED',
+      { token: adminToken },
+    );
+    expect(events.status).toBe(200);
+    expect(events.body.events.every((event) => event.status === 'UNMATCHED')).toBe(true);
+    const event = events.body.events.find((row) => row.paymentId === null)!;
+    expect(event).toBeTruthy();
+
+    const [payment] = await db.select().from(payments).where(eq(payments.reference, created.payment.reference));
+    const matched = await api<{ delivery: string | undefined }>(`/v1/admin/payment-events/${event.id}/match`, {
+      token: adminToken,
+      body: { paymentId: payment!.id },
+    });
+    expect(matched.status).toBe(200);
+    expect(matched.body.delivery).toBe('PENDING');
+
+    const [confirmed] = await db.select().from(payments).where(eq(payments.id, payment!.id));
+    expect(confirmed?.status).toBe('CONFIRMED');
+    const [order] = await db.select().from(orders).where(eq(orders.id, created.order.id));
+    expect(order?.status).toBe('SUBMITTED');
+
+    // The event is resolved: it cannot be replayed onto another payment.
+    const again = await api(`/v1/admin/payment-events/${event.id}/match`, {
+      token: adminToken,
+      body: { paymentId: payment!.id },
+    });
+    expect(again.status).toBe(409);
   });
 
   it('rejects SMS webhook calls with a wrong secret', async () => {

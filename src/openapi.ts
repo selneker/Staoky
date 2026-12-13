@@ -506,6 +506,12 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.gasytopup.mg')
   paths['/v1/admin/orders/{id}/retry'] = {
     post: admin('Retry delivery with the same supplier idempotency key', { parameters: [idParam] }),
   };
+  paths['/v1/admin/orders/{id}/approve-late-payment'] = {
+    post: admin('Fulfil an order whose payment arrived after expiry (money already confirmed)', {
+      parameters: [idParam],
+      requestBody: jsonBody({ type: 'object', required: ['reason'], properties: { reason: { type: 'string' } } }),
+    }),
+  };
   paths['/v1/admin/orders/{id}/refund'] = {
     post: admin('Record a refund (money returned outside the system)', {
       parameters: [idParam],
@@ -516,7 +522,7 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.gasytopup.mg')
     get: admin('List payments', { parameters: [...pageParams, { name: 'status', in: 'query', schema: { type: 'string' } }, { name: 'kind', in: 'query', schema: { type: 'string' } }] }),
   };
   paths['/v1/admin/payments/{id}/confirm'] = {
-    post: admin('Manually confirm a payment (e.g. SMS lost) and trigger delivery', {
+    post: admin('Manually confirm a pending or expired payment (e.g. SMS lost); the effect decides between delivery, review and activation', {
       parameters: [idParam],
       requestBody: jsonBody({ type: 'object', required: ['reason'], properties: { reason: { type: 'string' }, amountMga: { type: 'integer' }, payerNumber: { type: 'string' }, providerTxRef: { type: 'string' } } }),
     }),
@@ -531,7 +537,7 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.gasytopup.mg')
     get: admin('SMS payment events, including unmatched ones', { parameters: [{ name: 'status', in: 'query', schema: { type: 'string' } }, { name: 'limit', in: 'query', schema: { type: 'integer', default: 50 } }] }),
   };
   paths['/v1/admin/payment-events/{id}/match'] = {
-    post: admin('Attach an unmatched SMS event to a pending payment', {
+    post: admin('Attach an unmatched SMS event to a pending (or expired, late) payment', {
       parameters: [idParam],
       requestBody: jsonBody({ type: 'object', required: ['paymentId'], properties: { paymentId: { type: 'string', format: 'uuid' } } }),
     }),

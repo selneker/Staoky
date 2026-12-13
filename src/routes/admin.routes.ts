@@ -396,6 +396,61 @@ routes.post('/orders/:id/retry', async (c) => {
   return c.json(result);
 });
 
+const latePaymentSchema = z.object({ reason: z.string().trim().min(3).max(300) });
+
+/**
+ * Pays an order whose payment arrived after the window closed. The payment is
+ * already CONFIRMED (the money was received); this only decides to fulfil
+ * instead of refunding. It never creates a payment and keeps the price snapshot
+ * taken when the customer ordered, so the supplier price guard still applies.
+ */
+routes.post('/orders/:id/approve-late-payment', async (c) => {
+  const id = uuid(c.req.param('id'));
+  const admin = currentAdmin(c);
+  const body = await parseJson(c.req.raw, latePaymentSchema);
+  const db = c.get('db');
+  const [order] = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
+  if (!order) throw AppError.notFound('Order', id);
+  if (order.status !== 'REVIEW_REQUIRED' || order.failureCode !== 'PAYMENT_AFTER_EXPIRY') {
+    throw new AppError('CONFLICT', 'Only an order flagged PAYMENT_AFTER_EXPIRY can be approved');
+  }
+  const [paid] = await db
+    .select({ id: payments.id })
+    .from(payments)
+    .where(and(eq(payments.orderId, id), eq(payments.status, 'CONFIRMED')))
+    .limit(1);
+  if (!paid) throw new AppError('CONFLICT', 'The order has no confirmed payment yet');
+
+  const now = new Date();
+  const [updated] = await db
+    .update(orders)
+    .set({ status: 'PAID', paidAt: order.paidAt ?? now, failureCode: null, failureMessage: null, updatedAt: now })
+    .where(
+      and(eq(orders.id, id), eq(orders.status, 'REVIEW_REQUIRED'), eq(orders.failureCode, 'PAYMENT_AFTER_EXPIRY')),
+    )
+    .returning({ id: orders.id });
+  if (!updated) throw new AppError('CONFLICT', 'The order changed while it was being approved');
+
+  await db.insert(orderEvents).values({
+    orderId: id,
+    type: 'PAYMENT_CONFIRMED',
+    status: 'PAID',
+    message: `Late payment approved for fulfilment: ${body.reason}`,
+    metadata: { adminId: admin.id },
+  });
+
+  const result = await submitOrderDelivery({ db, config: c.get('config') }, id);
+  await audit(db, {
+    ...adminMeta(c, c.get('requestId')),
+    actorId: admin.id,
+    action: 'order.late_payment_approved',
+    targetType: 'order',
+    targetId: id,
+    metadata: { reason: body.reason, ...result },
+  });
+  return c.json(result);
+});
+
 const refundSchema = z.object({ reason: z.string().trim().min(3).max(300), amountMga: z.number().int().positive().optional() });
 
 routes.post('/orders/:id/refund', async (c) => {
@@ -495,7 +550,13 @@ routes.post('/payments/:id/confirm', async (c) => {
   const db = c.get('db');
   const [payment] = await db.select().from(payments).where(eq(payments.id, id)).limit(1);
   if (!payment) throw AppError.notFound('Payment', id);
-  if (payment.status !== 'PENDING') throw new AppError('CONFLICT', 'This payment is not pending');
+  // An expired payment can still be confirmed when the money is proven to have
+  // arrived (bank statement). The effect then decides: order in review, plan
+  // activated, never a silent delivery of an expired order.
+  const late = payment.status === 'EXPIRED';
+  if (payment.status !== 'PENDING' && !late) {
+    throw new AppError('CONFLICT', 'This payment is not pending');
+  }
 
   const confirmed = await confirmAndApply(
     { db, config: c.get('config') },
@@ -504,8 +565,9 @@ routes.post('/payments/:id/confirm', async (c) => {
       amountMga: body.amountMga ?? payment.expectedAmountMga,
       payerNumber: body.payerNumber ?? null,
       providerTxRef: body.providerTxRef ?? null,
-      matchReason: `MANUAL_ADMIN: ${body.reason}`,
+      matchReason: `MANUAL_ADMIN${late ? ':LATE' : ''}: ${body.reason}`,
     },
+    { allowExpired: late },
   );
   if (!confirmed.payment) throw new AppError('CONFLICT', 'This payment could not be confirmed');
 

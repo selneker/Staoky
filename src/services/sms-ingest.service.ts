@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { customers, orderEvents, paymentEvents, payments } from '../db/schema';
 import type { PaymentEvent } from '../db/schema';
 import { parseSms, type PaymentOperator } from '../integrations/sms/parser';
@@ -264,23 +264,38 @@ export async function matchEventManually(
 ) {
   const [event] = await ctx.db.select().from(paymentEvents).where(eq(paymentEvents.id, eventId)).limit(1);
   if (!event) throw AppError.notFound('Payment event', eventId);
+  if (!['UNMATCHED', 'AMBIGUOUS', 'AMOUNT_MISMATCH'].includes(event.status)) {
+    throw new AppError('CONFLICT', 'This SMS event is already resolved');
+  }
   const [payment] = await ctx.db.select().from(payments).where(eq(payments.id, paymentId)).limit(1);
   if (!payment) throw AppError.notFound('Payment', paymentId);
-  if (payment.status !== 'PENDING') throw new AppError('CONFLICT', 'This payment is no longer pending');
+  const late = payment.status === 'EXPIRED';
+  if (payment.status !== 'PENDING' && !late) {
+    throw new AppError('CONFLICT', 'This payment is no longer pending');
+  }
 
   const amount = event.amountMga ?? payment.expectedAmountMga;
-  const confirmed = await confirmAndApply(ctx, {
-    paymentId,
-    amountMga: amount,
-    payerNumber: event.payerNumber,
-    providerTxRef: event.transactionRef,
-    matchReason: 'MANUAL_ADMIN',
-  });
+  // A manual match must not silently accept less than the price. Use the
+  // dedicated "confirm payment" endpoint (with a written reason) for that.
+  if (amount < payment.expectedAmountMga) {
+    throw new AppError('CONFLICT', 'The transfer is lower than the expected amount');
+  }
+  const confirmed = await confirmAndApply(
+    ctx,
+    {
+      paymentId,
+      amountMga: amount,
+      payerNumber: event.payerNumber,
+      providerTxRef: event.transactionRef,
+      matchReason: late ? 'MANUAL_ADMIN:LATE' : 'MANUAL_ADMIN',
+    },
+    { allowExpired: late },
+  );
   if (!confirmed.payment) throw new AppError('CONFLICT', 'This payment could not be confirmed');
 
   await ctx.db
     .update(paymentEvents)
-    .set({ status: 'MATCHED', paymentId, matchReason: 'MANUAL_ADMIN' })
+    .set({ status: 'MATCHED', paymentId, matchReason: late ? 'MANUAL_ADMIN:LATE' : 'MANUAL_ADMIN' })
     .where(eq(paymentEvents.id, eventId));
 
   await audit(ctx.db, {
@@ -301,9 +316,9 @@ export async function matchEventManually(
 }
 
 export async function listPaymentEvents(ctx: ServiceContext, status: PaymentEvent['status'] | undefined, limit = 50) {
-  const query = ctx.db.select().from(paymentEvents).$dynamic();
-  if (status) query.where(eq(paymentEvents.status, status));
-  return query.orderBy(sql`${paymentEvents.createdAt} desc`).limit(limit);
+  const base = ctx.db.select().from(paymentEvents).$dynamic();
+  const query = status ? base.where(eq(paymentEvents.status, status)) : base;
+  return query.orderBy(desc(paymentEvents.createdAt)).limit(limit);
 }
 
 /** Cron: removes the raw SMS bodies after the retention period, keeps the audit trail. */
@@ -312,7 +327,13 @@ export async function redactOldPaymentEvents(ctx: ServiceContext): Promise<numbe
   const rows = await ctx.db
     .update(paymentEvents)
     .set({ rawPayload: { redacted: true } })
-    .where(and(sql`${paymentEvents.createdAt} < ${cutoff}`, sql`${paymentEvents.rawPayload} is not null`))
+    .where(
+      and(
+        sql`${paymentEvents.createdAt} < ${cutoff}`,
+        sql`${paymentEvents.rawPayload} is not null`,
+        sql`${paymentEvents.rawPayload} <> '{"redacted": true}'::jsonb`,
+      ),
+    )
     .returning({ id: paymentEvents.id });
   return rows.length;
 }

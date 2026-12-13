@@ -2220,6 +2220,73 @@
         ]
       }
     },
+    "/v1/admin/orders/{id}/approve-late-payment": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Fulfil an order whose payment arrived after expiry (money already confirmed)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/admin/orders/{id}/refund": {
       "post": {
         "tags": [
@@ -2368,7 +2435,7 @@
         "tags": [
           "Admin"
         ],
-        "summary": "Manually confirm a payment (e.g. SMS lost) and trigger delivery",
+        "summary": "Manually confirm a pending or expired payment (e.g. SMS lost); the effect decides between delivery, review and activation",
         "security": [
           {
             "bearerAuth": []
@@ -2566,7 +2633,7 @@
         "tags": [
           "Admin"
         ],
-        "summary": "Attach an unmatched SMS event to a pending payment",
+        "summary": "Attach an unmatched SMS event to a pending (or expired, late) payment",
         "security": [
           {
             "bearerAuth": []
