@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The adapter merges this file over the one it generates in dist/server. It must
+  // not carry `main` or `assets`: the build reads them before the output exists.
+  // The empty list drops the placeholder KV binding the app never uses.
+  "name": "staoky-web",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  "kv_namespaces": [],
+  "routes": [{ "pattern": "staoky.fondeo.store", "custom_domain": true }]
+}

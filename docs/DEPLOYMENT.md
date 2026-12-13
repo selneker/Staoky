@@ -105,10 +105,36 @@ Bind the Worker to `api.staoky.fondeo.store` with a Workers Custom Domain
 (Workers → your Worker → Settings → Domains & Routes). Cloudflare creates the
 DNS record and the certificate automatically. Do not touch Fondeo's own records.
 
-The frontend is served from `staoky.fondeo.store` (Pages) and is already in
-`CORS_ORIGINS`. Cookies are host-only on the API subdomain (the frontend calls
-it with `credentials: "include"`); set `SESSION_COOKIE_DOMAIN=.staoky.fondeo.store`
-only if a future layout requires sharing the cookie across that subtree.
+The front end is a **Worker too, not Pages**: the `@astrojs/cloudflare` adapter
+builds a Worker (`dist/server/entry.mjs`, static assets in `dist/client`) and
+`web/wrangler.jsonc` binds it to `staoky.fondeo.store` as a Custom Domain, which
+the first deploy creates along with the DNS record and the certificate. It is
+already in `CORS_ORIGINS`. Cookies are host-only on the API subdomain (the
+frontend calls it with `credentials: "include"`); set
+`SESSION_COOKIE_DOMAIN=.staoky.fondeo.store` only if a future layout requires
+sharing the cookie across that subtree.
+
+### Deploy the front end (`web/`)
+
+```bash
+cd web
+npm install
+npm run check            # tokens.css matches DESIGN.md, then tsc
+npm test
+PUBLIC_API_BASE_URL=https://api.staoky.fondeo.store npm run build
+npx wrangler deploy      # picks up .wrangler/deploy/config.json -> dist/server/wrangler.json
+```
+
+- `PUBLIC_API_BASE_URL` is **inlined at build time** (CSP and every fetch), so it
+  belongs on the build command; a Worker variable set afterwards is never read.
+  The build warns when it is missing.
+- Astro sessions are disabled (`session: false` in `web/astro.config.mjs`), so no
+  KV namespace is provisioned. The adapter still creates an `IMAGES` binding that
+  the app does not use yet.
+- Verified on 2026-12-13: build ~14 s, `wrangler deploy --dry-run` 1.97 MiB upload
+  / 494 KiB gzip, bindings `ASSETS` + `IMAGES`, route `staoky.fondeo.store`.
+- Rollback: `npx wrangler rollback --name staoky-web`, or redeploy the previous
+  commit's build. Both leave the database and the API untouched.
 
 ## 4. Cron triggers
 
@@ -306,6 +332,8 @@ files take several minutes because every request crosses the network to Neon.
 - [ ] All secrets set for `-e production`
 - [ ] `wrangler deploy --dry-run` passes, then deploy
 - [ ] Custom domain resolves, TLS valid
+- [ ] Front end deployed (`web/`, Worker `staoky-web`), `staoky.fondeo.store` resolves
+- [ ] `staoky.fondeo.store` serves the CSP with `connect-src … api.staoky.fondeo.store`, `/games` lists the catalogue
 - [ ] `GET /v1/health?deep=1` returns 200
 - [ ] WAF rules active, `/v1/admin` restricted
 - [ ] Cron triggers listed, first maintenance run observed in logs

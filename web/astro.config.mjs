@@ -16,6 +16,9 @@ if (process.argv.includes('build') && !process.env.PUBLIC_API_BASE_URL) {
 export default defineConfig({
   site: process.env.PUBLIC_SITE_URL ?? 'https://staoky.fondeo.store',
   output: 'server',
+  // The shop never uses Astro sessions (auth lives on the API): without this the
+  // adapter provisions a KV namespace named SESSION on every deploy.
+  session: false,
   adapter: cloudflare(),
   integrations: [react()],
   server: { port: 3000, host: 'localhost' },
