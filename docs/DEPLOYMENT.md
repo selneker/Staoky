@@ -55,24 +55,41 @@ after a deliberate review).
 
 ## 2. Secrets
 
-Production values are Workers secrets, set once:
+Production values are Workers secrets, set once. **With `-e production` the
+target is the Worker `${name}-production`**, i.e. `staoky-api-production`: the
+first `wrangler secret put` asks to create it, and the later deploy fills it in.
+Set them one by one, or all at once from a JSON file kept **outside** the repo
+(`wrangler secret bulk`, never from `.dev.vars`, which holds development values):
 
 ```bash
-npx wrangler secret put DATABASE_URL            -e production
+npx wrangler secret bulk ~/staoky-prod.json -e production   # {"DATABASE_URL": "…", …}
+npx wrangler secret list -e production                      # names only: a secret is never readable back
+
+npx wrangler secret put DATABASE_URL            -e production   # Neon production branch, pooled
 npx wrangler secret put ADMIN_EMAIL             -e production   # the owner's address
 npx wrangler secret put AUTH_PEPPER             -e production   # >= 32 chars, random
-npx wrangler secret put MACRODROID_WEBHOOK_SECRET -e production # >= 16 chars
+npx wrangler secret put MACRODROID_WEBHOOK_SECRET -e production # >= 16 chars, you choose it
 npx wrangler secret put S2U_API_KEY             -e production
-npx wrangler secret put S2U_WEBHOOK_SECRET      -e production   # >= 16 chars
+npx wrangler secret put S2U_WEBHOOK_SECRET      -e production   # >= 16 chars, given by Shop2Topup
 npx wrangler secret put MAILRELAY_TOKEN         -e production   # if MAIL_PROVIDER=mailrelay
+npx wrangler secret put ORANGE_MONEY_NUMBER     -e production   # required: see below
 ```
+
+`ORANGE_MONEY_NUMBER` is required in production (`src/env.ts` refuses to boot
+otherwise, and every request answers 500 "Invalid environment configuration").
+It is the shop's public transfer number, so it may also live in
+`wrangler.jsonc` under `env.production.vars` — but it must be set one way or the
+other before the first deploy.
 
 Generate them locally:
 
 ```bash
 openssl rand -base64 36   # AUTH_PEPPER
-openssl rand -base64 24   # MACRODROID_WEBHOOK_SECRET / S2U_WEBHOOK_SECRET
+openssl rand -base64 24   # MACRODROID_WEBHOOK_SECRET — you choose it, the phone macro repeats it
 ```
+
+`S2U_WEBHOOK_SECRET` is **not** generated: Shop2Topup issues it when the webhook
+is registered (§7) and signs its requests with it.
 
 Non-secret values live in `wrangler.jsonc` under `env.production.vars`
 (`ENVIRONMENT`, `INTEGRATIONS_MODE=live`, `PUBLIC_BASE_URL`, `APP_BASE_URL`,
@@ -93,7 +110,8 @@ of running insecurely.
 npm run typecheck
 npm test                       # unit + integration (against the test branch)
 npm run build                  # wrangler deploy --dry-run
-npx wrangler deploy -e production
+npm run build -- -e production # the same dry run against the production vars
+npx wrangler deploy -e production   # deploys the Worker staoky-api-production
 ```
 
 The dry run has been verified in this repository: ~1.5 MiB upload, ~280 KiB
@@ -102,8 +120,12 @@ gzip, well under the Workers bundle limit.
 ### Custom domain
 
 Bind the Worker to `api.staoky.fondeo.store` with a Workers Custom Domain
-(Workers → your Worker → Settings → Domains & Routes). Cloudflare creates the
-DNS record and the certificate automatically. Do not touch Fondeo's own records.
+(Workers → **`staoky-api-production`** → Settings → Domains & Routes).
+Cloudflare creates the DNS record and the certificate automatically. Do not
+touch Fondeo's own records. Verify the cron triggers landed on the same Worker:
+Workers → `staoky-api-production` → Settings → Trigger Events must list
+`*/5 * * * *` and `0 3 * * *`; if they are missing, repeat the `triggers` block
+inside `env.production` in `wrangler.jsonc` and deploy again.
 
 The front end is a **Worker too, not Pages**: the `@astrojs/cloudflare` adapter
 builds a Worker (`dist/server/entry.mjs`, static assets in `dist/client`) and
