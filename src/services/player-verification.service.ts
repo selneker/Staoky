@@ -61,7 +61,7 @@ export function buildRequirements(rawRequirements: unknown, provided: Record<str
 
 export async function verifyPlayer(
   ctx: ServiceContext,
-  customerId: string,
+  customerId: string | null,
   input: VerifyPlayerInput,
 ): Promise<VerifiedPlayer> {
   const playerId = input.playerId.trim();
@@ -108,18 +108,23 @@ export async function verifyPlayer(
 
   try {
     const result = await client.validatePlayer({ productId: supplierProductId, playerId, requirements });
-    await ctx.db.insert(playerChecks).values({
-      customerId,
-      gameId: game.id,
-      productId: product.id,
-      playerId,
-      playerServer: requirements.server ?? null,
-      nickname: result.playerName,
-      region: result.region ?? null,
-      status: 'SUCCESS',
-      provider: client.code,
-      cached: false,
-    });
+    // Pre-signup checks have no customer to attach: they are answered but not
+    // stored. shortcut: anonymous checks leave no row; add a nullable
+    // customer_id to player_checks if per-visitor pre-signup history is needed.
+    if (customerId) {
+      await ctx.db.insert(playerChecks).values({
+        customerId,
+        gameId: game.id,
+        productId: product.id,
+        playerId,
+        playerServer: requirements.server ?? null,
+        nickname: result.playerName,
+        region: result.region ?? null,
+        status: 'SUCCESS',
+        provider: client.code,
+        cached: false,
+      });
+    }
     return {
       playerId,
       playerName: result.playerName,
@@ -130,16 +135,18 @@ export async function verifyPlayer(
   } catch (error) {
     const code = isSupplierError(error) ? error.code : 'UNKNOWN';
     const notFound = code === 'PLAYER_NOT_FOUND' || code === 'INVALID_PLAYER_ID';
-    await ctx.db.insert(playerChecks).values({
-      customerId,
-      gameId: game.id,
-      productId: product.id,
-      playerId,
-      playerServer: requirements.server ?? null,
-      status: notFound ? 'NOT_FOUND' : 'ERROR',
-      provider: client.code,
-      errorCode: code,
-    });
+    if (customerId) {
+      await ctx.db.insert(playerChecks).values({
+        customerId,
+        gameId: game.id,
+        productId: product.id,
+        playerId,
+        playerServer: requirements.server ?? null,
+        status: notFound ? 'NOT_FOUND' : 'ERROR',
+        provider: client.code,
+        errorCode: code,
+      });
+    }
     logger.warn('player_check.failed', { productId: product.id, code });
     if (notFound) {
       throw new AppError('PLAYER_NOT_FOUND', 'This player ID was not found for the selected game');

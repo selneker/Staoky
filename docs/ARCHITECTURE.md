@@ -9,7 +9,9 @@ targets resellers; this one sells directly to players, so the model is:
 2. The membership unlocks a set of games (Classic: 5 chosen games, Premium: all
    games) and a 3-day Premium trial is available once per customer.
 3. For each top-up the customer picks a game → product → enters the player ID →
-   we verify it against the supplier → confirms the order.
+   we verify it against the supplier → confirms the order. Browsing and player
+   verification need no account: the email is requested at checkout and a first
+   successful verification creates the customer.
 4. The customer pays by Orange Money transfer to the shop number, writing our
    payment reference in the transfer message.
 5. The phone forwards the Orange Money SMS to the backend through MacroDroid.

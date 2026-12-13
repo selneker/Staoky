@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { paymentInstructions } from '../lib/payment-instructions';
 import { parseJson, parseQuery } from '../lib/validate';
-import { currentCustomer, rateLimit } from '../middleware/app';
+import { currentCustomer, optionalCustomer, rateLimit } from '../middleware/app';
 import { verifyPlayer } from '../services/player-verification.service';
 import { cancelOrder, createOrder, getCustomerOrder, listCustomerOrders } from '../services/orders.service';
 import { loadEffectiveConfig } from '../services/settings.service';
@@ -27,10 +27,16 @@ const listSchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).optional(),
 });
 
+// Public on purpose: the journey verifies the player ID before asking for the
+// email. A session, when present, is only used to record the check.
 routes.post('/player/verify', rateLimit({ name: 'player.verify', limit: 30, windowSeconds: 300 }), async (c) => {
-  const customer = currentCustomer(c);
+  const customer = await optionalCustomer(c);
   const body = await parseJson(c.req.raw, verifySchema);
-  const player = await verifyPlayer({ db: c.get('db'), config: c.get('config') }, customer.id, body);
+  const player = await verifyPlayer(
+    { db: c.get('db'), config: c.get('config') },
+    customer?.id ?? null,
+    body,
+  );
   return c.json({ player });
 });
 

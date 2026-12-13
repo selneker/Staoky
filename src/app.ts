@@ -12,6 +12,7 @@ import publicRoutes from './routes/public.routes';
 import authRoutes from './routes/auth.routes';
 import customerRoutes from './routes/customer.routes';
 import orderRoutes from './routes/orders.routes';
+import checkoutRoutes from './routes/checkout.routes';
 import webhookRoutes from './routes/webhooks.routes';
 import adminRoutes from './routes/admin.routes';
 import docsRoutes from './routes/docs.routes';
@@ -64,11 +65,12 @@ export function createApp() {
   // mounted on '/' would leak onto every later route.
   v1.use('/me', requireCustomer);
   v1.use('/me/*', requireCustomer);
-  v1.use('/player/*', requireCustomer);
+  // /v1/player/verify is deliberately public: it runs before the email is known.
   v1.use('/orders', requireCustomer);
   v1.use('/orders/*', requireCustomer);
   v1.route('/', customerRoutes);
   v1.route('/', orderRoutes);
+  v1.route('/checkout', checkoutRoutes);
   v1.route('/webhooks', webhookRoutes);
   v1.route('/admin', adminRoutes);
   app.route('/v1', v1);

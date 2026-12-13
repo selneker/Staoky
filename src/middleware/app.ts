@@ -162,6 +162,20 @@ export function currentAdmin(c: Context<AppBindings>): AdminIdentity {
   return admin;
 }
 
+/**
+ * The customer session if the caller presents a valid one, null otherwise.
+ * Public endpoints that only enrich their answer when signed in use this;
+ * it never strands an anonymous visitor with a 401.
+ */
+export async function optionalCustomer(c: Context<AppBindings>): Promise<CustomerIdentity | null> {
+  try {
+    const { token } = readSession(c, 'CUSTOMER');
+    return await authenticateCustomer({ db: c.get('db'), config: c.get('config') }, token);
+  } catch {
+    return null;
+  }
+}
+
 export function rateLimit(input: {
   name: string;
   limit: number;

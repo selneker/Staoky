@@ -28,6 +28,10 @@
       "description": "Profile and membership"
     },
     {
+      "name": "Checkout",
+      "description": "Email captured at checkout: create the account and the top-up order"
+    },
+    {
       "name": "Orders",
       "description": "Player verification and top-up orders"
     },
@@ -1374,12 +1378,8 @@
         "tags": [
           "Orders"
         ],
-        "summary": "Verify a player ID against the game (supplier call, cached)",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
+        "summary": "Verify a player ID against the game (public, cached)",
+        "description": "Works without a session: the journey verifies the player ID before the email is entered. When a session is present the check is recorded for that customer.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1437,6 +1437,233 @@
           },
           "502": {
             "description": "Verification unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/checkout/start": {
+      "post": {
+        "tags": [
+          "Checkout"
+        ],
+        "summary": "Ask for the email at checkout and send a sign-in code",
+        "description": "Called after the game, package and player ID are chosen. Answers 202 identically for a known and an unknown address; a first successful verification creates the account. No account exists yet and no cookie is set.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "accepted"
+                    },
+                    "method": {
+                      "type": "string",
+                      "const": "OTP"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/checkout/complete": {
+      "post": {
+        "tags": [
+          "Checkout"
+        ],
+        "summary": "Verify the email code, create the order and return the payment instructions",
+        "description": "Verifies the emailed code (creating the account and setting the session cookie on the first success), checks the membership, then creates the order and its Orange Money payment. Without an active membership it answers 200 with status \"membership_required\" and creates no order; the session is still set so the customer can subscribe. Reading no cookie makes this endpoint safe from cross-site requests.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email",
+                  "code",
+                  "productId",
+                  "playerId"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
+                  },
+                  "productId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "playerId": {
+                    "type": "string"
+                  },
+                  "requirements": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "idempotencyKey": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 128
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Order reused, or a membership is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "order_created",
+                        "membership_required"
+                      ]
+                    },
+                    "customer": {
+                      "$ref": "#/components/schemas/Customer"
+                    },
+                    "session": {
+                      "$ref": "#/components/schemas/Session"
+                    },
+                    "order": {
+                      "$ref": "#/components/schemas/Order"
+                    },
+                    "payment": {
+                      "$ref": "#/components/schemas/Payment"
+                    },
+                    "instructions": {
+                      "$ref": "#/components/schemas/PaymentInstructions"
+                    },
+                    "reused": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Order created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "order_created"
+                    },
+                    "customer": {
+                      "$ref": "#/components/schemas/Customer"
+                    },
+                    "order": {
+                      "$ref": "#/components/schemas/Order"
+                    },
+                    "payment": {
+                      "$ref": "#/components/schemas/Payment"
+                    },
+                    "instructions": {
+                      "$ref": "#/components/schemas/PaymentInstructions"
+                    },
+                    "reused": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid, expired or already used code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Game not in the current selection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Player not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Player verification unavailable",
             "content": {
               "application/json": {
                 "schema": {

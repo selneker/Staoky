@@ -71,6 +71,38 @@ The customer transfers the exact amount with the reference, the backend
 confirms and delivers on its own. Poll `GET /v1/orders/{id}` for status and
 timeline.
 
+### Checkout journey (email requested at checkout only)
+
+Browsing, choosing a game and a package, and verifying the player ID all work
+signed out. The email is asked for only when the customer confirms the order:
+
+```http
+GET  /v1/games
+GET  /v1/games/{code}                       # packages and requirement fields
+
+POST /v1/player/verify                      # no session needed
+{ "productId": "<uuid>", "playerId": "123456789" }
+→ 200 { player: { playerName, region, cached } }
+
+POST /v1/checkout/start                     # the email is captured here
+{ "email": "a@b.mg" }
+→ 202 { status: "accepted", method: "OTP", expiresAt }
+
+POST /v1/checkout/complete
+{ "email": "a@b.mg", "code": "123456",
+  "productId": "<uuid>", "playerId": "123456789",
+  "idempotencyKey": "<uuid>" }
+→ 201 { status: "order_created", customer, order, payment, instructions }
+   Set-Cookie: staoky_session=…; HttpOnly; Secure; SameSite=Lax
+```
+
+A first successful verification creates the account and the session, so there is
+no separate sign-up step. If the customer has no active membership the answer is
+`200 { status: "membership_required", customer, session, membership }` and no
+order is created; the session cookie is still set, so the customer can run
+`POST /v1/me/membership/checkout` without signing in again. The code is
+single-use, and a new `/v1/checkout/start` replaces the previous one.
+
 Authentication: the browser sends the `HttpOnly` cookie automatically (use
 `credentials: "include"`). Non-browser clients may send the same session value
 as `Authorization: Bearer <token>`. `POST /v1/auth/session/rotate` rotates the
@@ -92,7 +124,8 @@ one.
 | `GET /v1/auth/session`, `POST /v1/auth/session/rotate|logout` | cookie/bearer | Session state, rotation, revocation |
 | `POST /v1/auth/admin/request|verify|magic-link/verify` | none | Administrator sign-in (owner address only) |
 | `/v1/me*` | customer | Profile, membership, trial, checkout, selection, cancel |
-| `/v1/player/verify` | customer | Supplier player-ID check (cached) |
+| `POST /v1/player/verify` | none | Supplier player-ID check (cached; recorded when a session is present) |
+| `POST /v1/checkout/start`, `/v1/checkout/complete` | none | Email at checkout: send the code, then create the account, session and order |
 | `/v1/orders*` | customer | Create, list, detail, cancel |
 | `POST /v1/webhooks/macrodroid` | shared secret | Orange Money / MVola SMS |
 | `POST /v1/webhooks/shop2topup` | HMAC signature | Supplier status events |

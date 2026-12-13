@@ -68,10 +68,15 @@ no reset flow to attack.
 
 ## 3. Authorisation
 
-- Customer routes are guarded at the mount point (`/me`, `/orders`, `/player`),
-  not by a wildcard middleware inside a sub-app — mounting a `use('*')`
-  sub-app on `/` made Hono apply it to later routes; this was found by the
-  integration tests and fixed.
+- Customer routes are guarded at the mount point (`/me`, `/orders`), not by a
+  wildcard middleware inside a sub-app — mounting a `use('*')` sub-app on `/`
+  made Hono apply it to later routes; this was found by the integration tests
+  and fixed.
+- `POST /v1/player/verify` is public by design: the checkout journey checks the
+  player ID before the email is known. It is rate-limited per IP and, for an
+  anonymous call, writes no `player_checks` row, so it stores no visitor data.
+  `POST /v1/checkout/complete` reads no cookie (the emailed code is the proof),
+  so a cross-site request cannot drive it even when the browser holds a session.
 - Every order/payment read is scoped by `customer_id` from the session, never by
   an id in the body.
 - Cookie-authenticated writes require an allowed `Origin`/`Referer`; a request

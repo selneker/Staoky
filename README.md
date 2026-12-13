@@ -53,6 +53,12 @@ API clients that cannot store cookies may send the same session token as
 `Authorization: Bearer <token>`. Writes authenticated by the cookie must come
 from an allowed `Origin` (CSRF defence); see `docs/SECURITY.md`.
 
+Checkout asks for the email only after the game, package and player ID are
+chosen: `POST /v1/checkout/start` sends the code and
+`POST /v1/checkout/complete` verifies it, creates the account/session and the
+order in one call. Browsing the catalogue and `POST /v1/player/verify` need no
+account; a first verification creates the customer.
+
 ## Quick start
 
 Requirements: Node.js >= 22, npm, a Neon account (or any PostgreSQL reachable
@@ -142,10 +148,12 @@ database; never point it at production or at the development branch. See
 `docs/DEPLOYMENT.md` § Test database.
 
 Covered end to end: OTP and magic-link sign-in (expiry, replay, attempt limits,
-scope isolation, rotation, revocation, CSRF), register → premium trial → player
-verification → order → SMS webhook → payment confirmation → automatic delivery
-→ supplier reconcile, plus idempotent replays, late payments, membership rules,
-admin authorization and manual payment confirmation.
+scope isolation, rotation, revocation, CSRF), anonymous player verification and
+email-at-checkout (automatic account/session creation, membership gate,
+idempotent retry), register → premium trial → player verification → order → SMS
+webhook → payment confirmation → automatic delivery → supplier reconcile, plus
+idempotent replays, late payments, membership rules, admin authorization and
+manual payment confirmation.
 
 ## What is not verified yet
 

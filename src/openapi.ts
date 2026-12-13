@@ -395,8 +395,9 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.staoky.fondeo.
     '/v1/player/verify': {
       post: {
         tags: ['Orders'],
-        summary: 'Verify a player ID against the game (supplier call, cached)',
-        security: bearer,
+        summary: 'Verify a player ID against the game (public, cached)',
+        description:
+          'Works without a session: the journey verifies the player ID before the email is entered. When a session is present the check is recorded for that customer.',
         requestBody: jsonBody({
           type: 'object',
           required: ['productId', 'playerId'],
@@ -410,6 +411,79 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.staoky.fondeo.
           '200': ok('Player found', { type: 'object', properties: { player: ref('Player') } }),
           '422': errorResponse('Player not found'),
           '502': errorResponse('Verification unavailable'),
+        },
+      },
+    },
+    '/v1/checkout/start': {
+      post: {
+        tags: ['Checkout'],
+        summary: 'Ask for the email at checkout and send a sign-in code',
+        description:
+          'Called after the game, package and player ID are chosen. Answers 202 identically for a known and an unknown address; a first successful verification creates the account. No account exists yet and no cookie is set.',
+        requestBody: jsonBody({
+          type: 'object',
+          required: ['email'],
+          properties: { email: { type: 'string', format: 'email' } },
+        }),
+        responses: {
+          '202': ok('Accepted', {
+            type: 'object',
+            properties: {
+              status: { type: 'string', const: 'accepted' },
+              method: { type: 'string', const: 'OTP' },
+              expiresAt: { type: 'string', format: 'date-time' },
+            },
+          }),
+          '429': errorResponse('Too many requests'),
+        },
+      },
+    },
+    '/v1/checkout/complete': {
+      post: {
+        tags: ['Checkout'],
+        summary: 'Verify the email code, create the order and return the payment instructions',
+        description:
+          'Verifies the emailed code (creating the account and setting the session cookie on the first success), checks the membership, then creates the order and its Orange Money payment. Without an active membership it answers 200 with status "membership_required" and creates no order; the session is still set so the customer can subscribe. Reading no cookie makes this endpoint safe from cross-site requests.',
+        requestBody: jsonBody({
+          type: 'object',
+          required: ['email', 'code', 'productId', 'playerId'],
+          properties: {
+            email: { type: 'string', format: 'email' },
+            code: { type: 'string', pattern: '^\\d{6}$' },
+            productId: { type: 'string', format: 'uuid' },
+            playerId: { type: 'string' },
+            requirements: { type: 'object', additionalProperties: { type: 'string' } },
+            idempotencyKey: { type: 'string', minLength: 8, maxLength: 128 },
+          },
+        }),
+        responses: {
+          '200': ok('Order reused, or a membership is required', {
+            type: 'object',
+            properties: {
+              status: { type: 'string', enum: ['order_created', 'membership_required'] },
+              customer: ref('Customer'),
+              session: ref('Session'),
+              order: ref('Order'),
+              payment: ref('Payment'),
+              instructions: ref('PaymentInstructions'),
+              reused: { type: 'boolean' },
+            },
+          }),
+          '201': ok('Order created', {
+            type: 'object',
+            properties: {
+              status: { type: 'string', const: 'order_created' },
+              customer: ref('Customer'),
+              order: ref('Order'),
+              payment: ref('Payment'),
+              instructions: ref('PaymentInstructions'),
+              reused: { type: 'boolean' },
+            },
+          }),
+          '401': errorResponse('Invalid, expired or already used code'),
+          '403': errorResponse('Game not in the current selection'),
+          '422': errorResponse('Player not found'),
+          '502': errorResponse('Player verification unavailable'),
         },
       },
     },
@@ -625,6 +699,7 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.staoky.fondeo.
       { name: 'Public', description: 'Catalogue and payment details' },
       { name: 'Auth', description: 'Passwordless customer authentication (email OTP and magic link)' },
       { name: 'Customer', description: 'Profile and membership' },
+      { name: 'Checkout', description: 'Email captured at checkout: create the account and the top-up order' },
       { name: 'Orders', description: 'Player verification and top-up orders' },
       { name: 'Webhooks', description: 'Machine-to-machine callbacks' },
       { name: 'Admin', description: 'Private back-office (session cookie or bearer token)' },
