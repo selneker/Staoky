@@ -54,6 +54,9 @@ no reset flow to attack.
 - Rotation (`POST /v1/auth/session/rotate`) issues a new value and invalidates
   the old one; logout and lost-device handling are immediate because the row is
   in the database.
+- An administrator session is accepted only while its address equals the
+  configured `ADMIN_EMAIL`: rotating `ADMIN_EMAIL` cuts the previous identity off
+  on its next request, even if its `sessions` row still exists.
 - Expired, revoked, or subject-mismatched rows are rejected on every request.
 
 ### Webhooks
@@ -125,8 +128,9 @@ This is the highest-risk area, so it is enforced in depth:
 
 - In-memory fixed-window limiter per Worker isolate (`src/lib/rate-limit.ts`):
   auth request 10/10 min, verify 20/10 min, rotation 30/10 min, admin request
-  5/15 min, SMS webhook 120/min, order creation 20/10 min, admin 600/min.
-  OTP attempts per challenge are capped in the database (5).
+  5/15 min, checkout start 10/10 min, checkout complete 20/10 min, player
+  verification 30/5 min, SMS webhook 120/min, order creation 20/10 min, admin
+  600/min. OTP attempts per challenge are capped in the database (5).
 - This is a convenience layer only; isolate memory is not shared and resets on
   deploy. **Cloudflare WAF rate-limiting rules are the real control** (see
   `docs/DEPLOYMENT.md` §5), plus Bot Fight Mode.
@@ -140,6 +144,12 @@ This is the highest-risk area, so it is enforced in depth:
   committed (with placeholder values).
 - Production secrets are Workers secrets (`wrangler secret put`), never vars.
 - `src/env.ts` validates production settings at boot and refuses weak values.
+  A production Worker refuses to start when `MAIL_PROVIDER=mailrelay` and
+  `MAILRELAY_TOKEN` is missing or empty, so a misconfigured deploy fails loudly
+  instead of silently dropping every sign-in email.
+- Mailrelay calls are bounded by `MAIL_TIMEOUT_MS` (default 5 s): a hung
+  provider is logged as a failure without the message body, OTP, magic link or
+  token, and never blocks the request past that timeout.
 - Logs mask customer emails (`ma***@domain`) and never print tokens, raw SMS,
   or supplier keys. The full SMS is stored in `payment_events.raw_payload` for
   matching/review, then redacted after the retention window.

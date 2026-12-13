@@ -73,6 +73,8 @@ const envSchema = z
     MAIL_FROM: z.string().default('Staoky <no-reply@staoky.fondeo.store>'),
     MAILRELAY_API_URL: z.string().url().default('https://gasy.ipzmarketing.com/api/v1/send_emails'),
     MAILRELAY_TOKEN: optionalString,
+    /** Bounded wait for the provider: a hung request must not hold the sign-in endpoint. */
+    MAIL_TIMEOUT_MS: intWithDefault(5_000, 100),
     /** Development only: print the email body (with the OTP) to the console. */
     MAIL_DEBUG_BODY: booleanish,
     SENDPULSE_CLIENT_ID: optionalString,
@@ -104,6 +106,8 @@ const envSchema = z
         message: 'must be "mailrelay" in production: customers cannot receive OTP codes otherwise',
       });
     }
+    // Without a token the provider call is skipped and every sign-in silently fails.
+    if (env.MAIL_PROVIDER === 'mailrelay') require('MAILRELAY_TOKEN');
     if (env.MAIL_DEBUG_BODY === true) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -162,6 +166,7 @@ export type AppConfig = Readonly<{
     provider: 'console' | 'mailrelay' | 'sendpulse' | 'memory';
     from: string;
     mailrelay: { url: string; token: string | undefined };
+    timeoutMs: number;
     debugBody: boolean;
     sendpulse: { clientId: string | undefined; clientSecret: string | undefined };
   };
@@ -210,6 +215,7 @@ export interface Env {
   MAIL_FROM?: string;
   MAILRELAY_API_URL?: string;
   MAILRELAY_TOKEN?: string;
+  MAIL_TIMEOUT_MS?: string;
   MAIL_DEBUG_BODY?: string;
   SENDPULSE_CLIENT_ID?: string;
   SENDPULSE_CLIENT_SECRET?: string;
@@ -282,6 +288,7 @@ export function loadConfig(env: Env): AppConfig {
       provider: parsedEnv.MAIL_PROVIDER,
       from: parsedEnv.MAIL_FROM,
       mailrelay: { url: parsedEnv.MAILRELAY_API_URL, token: parsedEnv.MAILRELAY_TOKEN },
+      timeoutMs: parsedEnv.MAIL_TIMEOUT_MS,
       debugBody: parsedEnv.MAIL_DEBUG_BODY ?? false,
       sendpulse: {
         clientId: parsedEnv.SENDPULSE_CLIENT_ID,

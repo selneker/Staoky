@@ -130,19 +130,79 @@ enabled in `wrangler.jsonc`).
 
 ## 5. Cloudflare WAF and rate limiting
 
-The in-memory limiter in `src/lib/rate-limit.ts` only protects one isolate; the
-real limit is at the edge. Create these rules on the zone:
+The in-memory limiter in `src/lib/rate-limit.ts` only protects one Worker
+isolate and resets on deploy; it is a convenience layer, never the production
+control. The real limits are Cloudflare rules on the zone
+(**Security → WAF**): a custom rule for admin access, then rate-limiting rules
+for the paths below.
+
+**This repository does not create these rules. They are not active until they
+are created in the dashboard (or with the Cloudflare API/Terraform) and tested.**
+Treat every rule as absent until the verification step at the end of this
+section passes.
+
+Thresholds are per client IP and sit slightly above the application's own caps
+(which stay in place): the edge absorbs distributed abuse and isolate resets,
+while the Worker still enforces the business limit and answers
+`429 RATE_LIMITED`.
+
+### 5.1 Custom rules (WAF)
 
 | Rule | Expression | Action |
 | --- | --- | --- |
-| Admin protection | `http.request.uri.path starts_with "/v1/admin"` and not from the office IP | Block (or Managed Challenge) |
-| Auth brute force | `http.request.uri.path in {"/v1/auth/request" "/v1/auth/verify" "/v1/auth/admin/request" "/v1/auth/admin/verify"}` | Rate limit 10 req/min per IP |
-| SMS webhook | `http.request.uri.path eq "/v1/webhooks/macrodroid"` | Rate limit 120 req/min per IP |
-| API burst | `http.request.uri.path starts_with "/v1/"` | Rate limit 300 req/min per IP |
-| Documented paths | `http.request.uri.path in {"/docs" "/openapi.json"}` | Block in production (docs are disabled by env anyway) |
+| Admin network | `http.request.uri.path starts_with "/v1/admin"` and `ip.src ne <office IP>` | Block |
+| API docs | `http.request.uri.path in {"/docs" "/openapi.json"}` | Block |
 
-Optional hardening: put the admin API behind Cloudflare Access (service token
-for the admin UI) in addition to the admin session cookie.
+### 5.2 Rate-limiting rules
+
+| Rule | Expression | Threshold | Action | Mitigation |
+| --- | --- | --- | --- | --- |
+| Auth request (mail bombing) | `http.request.uri.path eq "/v1/auth/request"` | 20 requests / 600 s | Block | 10 min |
+| Auth verify (brute force) | `http.request.uri.path in {"/v1/auth/verify" "/v1/auth/magic-link/verify"}` | 30 / 600 s | Block | 10 min |
+| Admin auth | `http.request.uri.path in {"/v1/auth/admin/request" "/v1/auth/admin/verify" "/v1/auth/admin/magic-link/verify"}` | 10 / 600 s | Block | 30 min |
+| Checkout | `http.request.uri.path starts_with "/v1/checkout"` | 30 / 600 s | Block | 10 min |
+| Player verification | `http.request.uri.path eq "/v1/player/verify"` | 60 / 300 s | Managed Challenge | 5 min |
+| Admin API | `http.request.uri.path starts_with "/v1/admin"` | 60 / 60 s | Managed Challenge | 10 min |
+| SMS webhook | `http.request.uri.path eq "/v1/webhooks/macrodroid"` | 120 / 60 s | Block | 1 min |
+| Supplier webhook | `http.request.uri.path eq "/v1/webhooks/shop2topup"` | 300 / 60 s | Block | 1 min |
+| API burst | `http.request.uri.path starts_with "/v1/"` | 300 / 60 s | Managed Challenge | 1 min |
+
+Notes:
+
+- Cloudflare offers only some counting periods depending on the plan. If
+  `600 s` is unavailable, scale proportionally to a `60 s` window (20/600 ≈
+  2/60, 30/600 ≈ 3/60).
+- Use **Block** where a machine client must never retry (auth, checkout,
+  webhooks); use **Managed Challenge** for browser bursts (`/v1/admin`,
+  `/v1/player/verify`, the whole API) so a real customer is not locked out.
+- Bot Fight Mode on the zone is a useful complement, not a replacement.
+- Optional hardening: put `/v1/admin` behind Cloudflare Access (service token
+  for the admin UI) in addition to the admin session cookie.
+
+### 5.3 Verify a rule before calling it done
+
+The application's own `X-RateLimit-*` headers and its `429 RATE_LIMITED` JSON
+come from the in-memory limiter and are **not** proof that an edge rule
+exists. Verify against Cloudflare:
+
+1. Temporarily lower the target rule to 3 requests/minute.
+2. Send 4 requests and inspect where the block comes from — the 4th must be a
+   Cloudflare response (challenge or block page), not the API's JSON envelope
+   (the Worker's own limit for `/v1/auth/request` is 10 per 10 min, so it
+   would not block at 4):
+
+   ```bash
+   for i in $(seq 1 4); do
+     curl -s -o /dev/null -D - -X POST https://api.staoky.fondeo.store/v1/auth/request \
+       -H 'content-type: application/json' -d '{"email":"probe@example.test"}' \
+       | grep -iE '^HTTP|cf-mitigated|retry-after';
+   done
+   ```
+
+3. Confirm the matching event in **Security → Events**, then restore the real
+   threshold.
+
+Until this passes, the rule is documented but unverified.
 
 ## 6. MacroDroid (Orange Money → backend)
 

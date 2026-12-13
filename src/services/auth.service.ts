@@ -429,6 +429,11 @@ export async function authenticateAdmin(ctx: ServiceContext, token: string): Pro
     .where(eq(adminUsers.id, row.subjectId))
     .limit(1);
   if (!admin || admin.status !== 'ACTIVE') throw new AppError('UNAUTHENTICATED', 'Administrator not found or disabled');
+  // A session is only good while its address is the configured administrator:
+  // rotating ADMIN_EMAIL cuts the previous identity off on its next request.
+  if (admin.email.trim().toLowerCase() !== ctx.config.auth.adminEmail) {
+    throw new AppError('UNAUTHENTICATED', 'Administrator not found or disabled');
+  }
   return { id: admin.id, email: admin.email };
 }
 

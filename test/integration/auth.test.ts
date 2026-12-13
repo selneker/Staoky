@@ -7,11 +7,13 @@ import { clearMailbox, mailbox } from '../../src/services/mail.service';
 import {
   adminSession,
   api,
+  app,
   lastMagicLinkToken,
   lastOtpCode,
   registerCustomer,
   responseCookie,
 } from '../helpers/api';
+import type { Env } from '../../src/env';
 import { resetDatabase, seedFixtures, testConfig, testDb } from '../helpers/db';
 
 const db = testDb();
@@ -171,6 +173,74 @@ describe('administrator sign-in', () => {
     const adminToken = lastMagicLinkToken(config.auth.adminEmail);
     expect((await api('/v1/auth/magic-link/verify', { body: { token: adminToken } })).status).toBe(401);
     expect((await api('/v1/auth/admin/magic-link/verify', { body: { token: adminToken } })).status).toBe(200);
+  });
+});
+
+describe('administrator identity binding', () => {
+  it('rejects an existing admin session once ADMIN_EMAIL has changed', async () => {
+    const admin = await adminSession();
+    expect((await api('/v1/admin/me', { token: admin })).status).toBe(200);
+
+    const rotated = {
+      ...(process.env as unknown as Env),
+      ADMIN_EMAIL: 'new-owner@example.test',
+    } as unknown as Env;
+    const stale = await app.request('/v1/admin/me', { headers: { authorization: `Bearer ${admin}` } }, rotated);
+    expect(stale.status).toBe(401);
+  });
+
+  it('lets the new administrator in and keeps the previous identity out', async () => {
+    const oldAdmin = await adminSession();
+    const previousEmail = config.auth.adminEmail;
+    const newEmail = 'new-owner@example.test';
+    const rotated = { ...(process.env as unknown as Env), ADMIN_EMAIL: newEmail } as unknown as Env;
+
+    // The rotated-away address gets the same 202 and no email.
+    clearMailbox();
+    const refused = await app.request(
+      '/v1/auth/admin/request',
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: previousEmail, method: 'OTP' }),
+      },
+      rotated,
+    );
+    expect(refused.status).toBe(202);
+    expect(mailbox().filter((message) => message.to === previousEmail)).toHaveLength(0);
+
+    const requested = await app.request(
+      '/v1/auth/admin/request',
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: newEmail, method: 'OTP' }),
+      },
+      rotated,
+    );
+    expect(requested.status).toBe(202);
+
+    const verified = await app.request(
+      '/v1/auth/admin/verify',
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: newEmail, code: lastOtpCode(newEmail) }),
+      },
+      rotated,
+    );
+    expect(verified.status).toBe(200);
+    const newCookie = responseCookie(verified.headers, config.auth.adminCookieName);
+
+    const me = await app.request(
+      '/v1/admin/me',
+      { headers: { cookie: `${config.auth.adminCookieName}=${newCookie}` } },
+      rotated,
+    );
+    expect(me.status).toBe(200);
+
+    const old = await app.request('/v1/admin/me', { headers: { authorization: `Bearer ${oldAdmin}` } }, rotated);
+    expect(old.status).toBe(401);
   });
 });
 

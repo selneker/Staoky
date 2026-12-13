@@ -1,3 +1,4 @@
+import { fetchJson } from '../lib/http';
 import { logger } from '../lib/logger';
 import type { AppConfig } from '../env';
 
@@ -58,24 +59,30 @@ async function sendViaMailrelay(config: AppConfig, message: MailMessage): Promis
     return;
   }
   const from = parseFrom(config.mail.from);
-  const response = await fetch(config.mail.mailrelay.url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-AUTH-TOKEN': token },
-    body: JSON.stringify({
-      emails: [
-        {
-          subject: message.subject,
-          html: `<p>${escapeHtml(message.text).replace(/\n/g, '<br>')}</p>`,
-          text: message.text,
-          from,
-          to: [{ email: message.to }],
-        },
-      ],
-    }),
-  });
-  if (!response.ok) {
-    // Email is never on the critical path of a payment or a delivery.
-    logger.error('mail.mailrelay.failed', { status: response.status, subject: message.subject });
+  try {
+    const response = await fetchJson(config.mail.mailrelay.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-AUTH-TOKEN': token },
+      body: JSON.stringify({
+        emails: [
+          {
+            subject: message.subject,
+            html: `<p>${escapeHtml(message.text).replace(/\n/g, '<br>')}</p>`,
+            text: message.text,
+            from,
+            to: [{ email: message.to }],
+          },
+        ],
+      }),
+      timeoutMs: config.mail.timeoutMs,
+    });
+    if (response.status < 200 || response.status >= 300) {
+      logger.error('mail.mailrelay.failed', { status: response.status, subject: message.subject });
+    }
+  } catch {
+    // A timeout or network failure must never hold up sign-in, and the log
+    // carries no message body, token, OTP or magic link.
+    logger.error('mail.mailrelay.failed', { status: 0, reason: 'timeout_or_network', subject: message.subject });
   }
 }
 
