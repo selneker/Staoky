@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { formatMga } from '../src/lib/format';
+import { fill, fr } from '../src/lib/i18n/fr';
+import { matches } from '../src/components/GamesExplorer';
+import type { GameSummary } from '../src/lib/api/types';
+
+const script = fileURLToPath(new URL('../scripts/build-tokens.mjs', import.meta.url));
+
+describe('formatMga', () => {
+  it('formats whole Ariary with no-break spaces and no decimals', () => {
+    expect(formatMga(12500)).toBe(`12\u00a0500\u00a0Ar`);
+    expect(formatMga(1000000)).toBe(`1\u00a0000\u00a0000\u00a0Ar`);
+    expect(formatMga(0)).toBe(`0\u00a0Ar`);
+  });
+
+  it('drops decimals and shows a dash for a non-finite amount', () => {
+    expect(formatMga(12.5)).toBe(`12\u00a0Ar`);
+    expect(formatMga(Number.NaN)).toBe('—');
+  });
+});
+
+describe('fill', () => {
+  it('replaces the placeholders and leaves an unknown one visible', () => {
+    expect(fill(fr.games.empty, { query: 'Ligue' })).toContain('« Ligue »');
+    expect(fill('{a} {b}', { a: 1 })).toBe('1 {b}');
+  });
+});
+
+describe('matches', () => {
+  const game = { id: '1', code: 'x', name: 'Mobile Legends: Bang Bang', description: null, imageUrl: null, regionNote: null, productCount: 1, minPriceMga: 1 } satisfies GameSummary;
+
+  it('is case and accent insensitive', () => {
+    expect(matches(game, '')).toBe(true);
+    expect(matches(game, '  legends ')).toBe(true);
+    expect(matches(game, 'LÉGENDS')).toBe(true);
+    expect(matches(game, 'pubg')).toBe(false);
+  });
+});
+
+describe('tokens', () => {
+  it('src/styles/tokens.css is what DESIGN.md produces', () => {
+    expect(() => execFileSync(process.execPath, [script, '--check'], { stdio: 'pipe' })).not.toThrow();
+  });
+});

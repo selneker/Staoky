@@ -1,0 +1,144 @@
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  height: 36px;
+  padding: 12px 24px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  font-family: var(--font-sans);
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-feedback) var(--ease),
+    border-color var(--dur-feedback) var(--ease),
+    color var(--dur-feedback) var(--ease),
+    transform var(--dur-feedback) var(--ease);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.primary {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--color-charcoal);
+  border-color: var(--color-charcoal);
+}
+
+.secondary {
+  background: var(--color-surface-strong);
+  border-color: var(--color-hairline);
+  color: var(--color-charcoal);
+}
+
+.secondary:hover:not(:disabled) {
+  background: var(--color-hairline-strong);
+  border-color: var(--color-hairline-strong);
+}
+
+.light {
+  background: var(--color-canvas);
+  border-color: var(--color-canvas);
+  color: var(--color-ink);
+}
+
+.light:hover:not(:disabled) {
+  background: var(--color-surface-card);
+}
+
+.graphite {
+  background: var(--color-charcoal);
+  border-color: var(--color-charcoal);
+  color: var(--color-on-primary);
+}
+
+.graphite:hover:not(:disabled) {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+/* An outline button for dark ground: the dark band's own hairline, paper text. */
+.outline-dark {
+  background: transparent;
+  border-color: var(--color-hairline-dark);
+  color: var(--color-on-primary);
+}
+
+.outline-dark:hover:not(:disabled) {
+  border-color: var(--color-on-primary);
+}
+
+.small {
+  height: 28px;
+  padding: 8px 12px 8px 16px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  line-height: 20px;
+  letter-spacing: 0.13px;
+}
+
+/* 28 px controls keep their size; the pseudo-element is the 44 px touch area. */
+.small::after,
+.icon::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+
+.icon {
+  width: 28px;
+  height: 28px;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-card);
+  border-color: var(--color-surface-strong);
+  color: var(--color-hairline-dark);
+}
+
+.icon:hover:not(:disabled) {
+  background: var(--color-surface-strong);
+  border-color: var(--color-hairline);
+}
+
+/* The icon button on dark ground. */
+.iconDark {
+  width: 28px;
+  height: 28px;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  border-color: var(--color-hairline-dark);
+  color: var(--color-on-primary);
+}
+
+.iconDark::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+
+.iconDark:hover:not(:disabled) {
+  border-color: var(--color-on-primary);
+}
+
+.block {
+  width: 100%;
+}

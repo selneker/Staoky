@@ -1,0 +1,197 @@
+---
+import ShopLayout from '../../layouts/ShopLayout.astro';
+import { HeroStatement } from '../../components/HeroStatement';
+import { Money } from '../../components/Money';
+import { Icon } from '../../components/Icon';
+import { getGame, requirementFields } from '../../lib/api/catalogue';
+import { fr } from '../../lib/i18n/fr';
+import { formatMga } from '../../lib/format';
+
+const code = Astro.params.code ?? '';
+const result = await getGame(code);
+
+// Read-only in this step: the pack list and what each pack asks for, no way to buy yet.
+if (!result.ok || result.data.game.products.length === 0) {
+  Astro.response.status = 404;
+}
+const game = result.ok ? result.data.game : null;
+---
+
+<ShopLayout title={game ? fr.game.title.replace('{name}', game.name) : `${fr.brand}`} description={game?.description ?? fr.game.notFound}>
+  <div class="container page">
+    {game ? (
+      <>
+        <nav class="ts-caption back" aria-label="Fil d’Ariane">
+          <a href="/games">← {fr.game.back}</a>
+        </nav>
+        <header class="head">
+          <div class="headText">
+            <p class="ts-label-mono meta">··· <span>{game.regionNote ?? fr.brand}</span></p>
+            <h1 class="ts-heading-xl">{game.name}</h1>
+            {game.description ? <p class="ts-lead-serif">{game.description}</p> : null}
+          </div>
+          {game.imageUrl ? (
+            <div class="art">
+              <img src={game.imageUrl} alt="" width={900} height={600} decoding="async" />
+            </div>
+          ) : null}
+        </header>
+
+        <section class="packs" aria-labelledby="packs-title">
+          <h2 id="packs-title" class="ts-heading-lg">{fr.game.packs}</h2>
+          <ul class="list">
+            {game.products.map((product) => {
+              const required = requirementFields(product);
+              return (
+                <li class="pack">
+                  <div class="packText">
+                    <h3 class="ts-title-sm">{product.name}</h3>
+                    {product.description ? <p class="ts-body-sm muted">{product.description}</p> : null}
+                    {required.length > 0 ? (
+                      <p class="ts-caption muted">
+                        {fr.game.requirements}&nbsp;: {required.map((field) => field.fieldName).join(', ')}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div class="packBuy">
+                    <Money amount={product.priceMga} />
+                    <span class:list={['ts-caption', 'stock', !product.inStock && 'out']}>
+                      {product.inStock ? (
+                        <>
+                          <Icon name="check" trigger="manual" /> {fr.game.stock}
+                        </>
+                      ) : (
+                        fr.game.outOfStock
+                      )}
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      </>
+    ) : (
+      <>
+        <HeroStatement lead={fr.game.notFound.split(' ')[0]} rest={fr.game.notFound.slice(fr.game.notFound.indexOf(' ') + 1)} />
+        <a class="ts-body backLink" href="/games">← {fr.game.back}</a>
+      </>
+    )}
+  </div>
+</ShopLayout>
+
+<style>
+  .page {
+    padding-block: var(--space-xl) var(--space-section);
+  }
+
+  .back {
+    margin-bottom: var(--space-xl);
+  }
+
+  .back a,
+  .backLink {
+    color: var(--color-ink-muted);
+    text-decoration: none;
+  }
+
+  .back a:hover,
+  .backLink:hover {
+    color: var(--color-ink);
+  }
+
+  .head {
+    display: grid;
+    gap: var(--space-xl);
+    margin-bottom: var(--space-section);
+  }
+
+  .meta {
+    display: flex;
+    gap: var(--space-xs);
+    margin: 0 0 var(--space-xs);
+    text-transform: uppercase;
+    color: var(--color-ink-muted);
+  }
+
+  .art {
+    overflow: hidden;
+    border-radius: var(--radius-xl);
+    aspect-ratio: 3 / 2;
+    background: var(--color-surface-strong);
+  }
+
+  .art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: url(#dither);
+  }
+
+  .muted {
+    color: var(--color-ink-muted);
+  }
+
+  .packs h2 {
+    margin: 0 0 var(--space-lg);
+  }
+
+  .list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    max-width: 820px;
+  }
+
+  .pack {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-lg);
+    padding-block: var(--space-lg);
+    border-top: 1px solid var(--color-hairline);
+  }
+
+  .packText h3 {
+    margin: 0 0 var(--space-xxs);
+  }
+
+  .packText p {
+    margin: 0;
+  }
+
+  .packBuy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--space-xxs);
+    white-space: nowrap;
+  }
+
+  .stock {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xxs);
+    color: var(--color-success);
+  }
+
+  .out {
+    color: var(--color-danger);
+  }
+
+  .backLink {
+    display: inline-block;
+    margin-top: var(--space-lg);
+  }
+
+  @media (min-width: 900px) {
+    .head {
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+      align-items: center;
+    }
+
+    .headText {
+      order: 1;
+    }
+  }
+</style>

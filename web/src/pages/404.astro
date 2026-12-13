@@ -1,0 +1,32 @@
+---
+import Base from '../layouts/Base.astro';
+import { HeroStatement } from '../components/HeroStatement';
+import { Button } from '../components/Button';
+import { fr } from '../lib/i18n/fr';
+---
+
+<Base title={`404 — ${fr.brand}`} description={fr.notFound.lead + fr.notFound.rest}>
+  <main class="container page">
+    <p class="ts-label-mono code">404</p>
+    <HeroStatement lead={fr.notFound.lead} rest={fr.notFound.rest} />
+    <div class="action">
+      <Button href="/games" variant="primary">{fr.notFound.action} →</Button>
+    </div>
+  </main>
+</Base>
+
+<style>
+  .page {
+    padding-block: var(--space-section);
+  }
+
+  .code {
+    margin: 0 0 var(--space-md);
+    text-transform: uppercase;
+    color: var(--color-ink-muted);
+  }
+
+  .action {
+    margin-top: var(--space-xl);
+  }
+</style>

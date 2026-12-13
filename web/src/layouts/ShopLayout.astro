@@ -1,0 +1,48 @@
+---
+import Base from './Base.astro';
+import NavBar from '../components/NavBar.astro';
+import { SiteMenu } from '../components/SiteMenu';
+import { MenuOpen } from '../components/MenuOpen';
+import { SessionLink } from '../components/SessionLink';
+import { FooterBand } from '../components/FooterBand';
+import { fr } from '../lib/i18n/fr';
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+const pathname = Astro.url.pathname.replace(/\/+$/, '') || '/';
+---
+
+<Base title={title} description={description}>
+  <a class="skip" href="#main">{fr.skip}</a>
+  <NavBar pathname={pathname}>
+    <SessionLink client:idle slot="session" />
+    <MenuOpen client:load slot="menu" />
+  </NavBar>
+  <SiteMenu />
+  <main id="main">
+    <slot />
+  </main>
+  <FooterBand />
+</Base>
+
+<style>
+  .skip {
+    position: absolute;
+    left: var(--space-md);
+    z-index: 30;
+    padding: 10px 16px;
+    border-radius: var(--radius-sm);
+    background: var(--color-ink);
+    color: var(--color-on-primary);
+    text-decoration: none;
+    transform: translateY(-200%);
+  }
+
+  .skip:focus-visible {
+    transform: none;
+  }
+</style>

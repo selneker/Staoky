@@ -1,0 +1,40 @@
+{
+  "name": "staoky-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Staoky front end: the customer shop and the private back-office (Astro + React islands).",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "scripts": {
+    "tokens": "node scripts/build-tokens.mjs",
+    "dev": "astro dev --port 3000",
+    "build": "node scripts/build-tokens.mjs && astro build",
+    "preview": "astro preview --port 3000",
+    "check": "node scripts/build-tokens.mjs --check && tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@astrojs/cloudflare": "14.4.11",
+    "@astrojs/react": "7.1.10",
+    "@fontsource-variable/inter": "5.3.2",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@fontsource-variable/source-serif-4": "5.3.2",
+    "astro": "7.4.0",
+    "motion": "15.0.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "oxc-transform-react": "0.156.0",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  },
+  "overrides": {
+    "@astrojs/compiler-rs": "0.5.2"
+  }
+}

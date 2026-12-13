@@ -10,3 +10,8 @@ coverage/
 *.log
 .DS_Store
 .neon
+
+# Front end
+web/.astro/
+web/dist/
+web/node_modules/

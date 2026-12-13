@@ -91,3 +91,29 @@ it at the first screen.
   near-black band that opens or closes a page.
 - **Signature.** A short bold sans phrase that runs straight into a serif sentence
   at the same size.
+
+## Web
+
+The front end lives in `web/` (Astro 7 + React islands, CSS Modules, no other
+runtime dependency than `motion` for the Snapicon icons). It is part of this
+repository until it moves to its own.
+
+- **Commands** (run in `web/`): `npm run dev` (port 3000, fixed: the API's
+  `CORS_ORIGINS` names it), `npm run check` (tokens up to date + `tsc`),
+  `npm test` (Vitest, one worker), `npm run build`, `npm run preview`.
+- **Layout**: `src/styles/` (`tokens.css` is generated from `DESIGN.md` by
+  `npm run tokens`, never edited; `base.css` holds the reset), `src/lib/`
+  (`api/` the typed client and catalogue reads, `i18n/fr.ts` every string,
+  `format.ts`), `src/components/` (presentational React components and the
+  vendored Snapicon icons in `icons/`), `src/layouts/`, `src/pages/`,
+  `src/middleware.ts` (security headers and CSP), `tests/`.
+- **From an `.astro` page**: a React component takes `className=`, not `class=`;
+  give it simple props only (strings, numbers, booleans): an element passed as a
+  prop is not rendered. A page reads the API on the server and shows
+  `InlineError` with `code` and `requestId` when it fails.
+- **`/dev/gallery`** shows every component and the image treatment; it answers
+  404 in a production build.
+- **This machine**: the CPU has no AVX, so `@astrojs/compiler-rs` is pinned to
+  0.5.2 in `web/package.json` (`overrides`); 0.5.3 and later crash the build.
+- **Screenshots**: `playwright-cli open --config=<cfg>` with
+  `{"browser":{"browserName":"chromium"}}`, 390 px and 1440 px, full page.

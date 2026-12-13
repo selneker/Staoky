@@ -1,0 +1,26 @@
+.error {
+  padding: var(--space-md) 0;
+  border-top: 1px solid var(--color-danger);
+  max-width: 48ch;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: 0 0 var(--space-xs);
+  color: var(--color-danger);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+  margin: 0;
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}
+
+.retry {
+  margin-top: var(--space-md);
+}

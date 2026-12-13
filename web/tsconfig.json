@@ -1,0 +1,13 @@
+{
+  "extends": "astro/tsconfigs/strict",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "react",
+    "noUncheckedIndexedAccess": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "types": ["astro/client"]
+  },
+  "exclude": ["dist", ".astro", "node_modules"],
+  "include": ["src", "scripts", "tests", "astro.config.mjs", "vitest.config.ts"]
+}

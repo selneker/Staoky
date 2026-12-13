@@ -1,0 +1,39 @@
+---
+import ShopLayout from '../../layouts/ShopLayout.astro';
+import { HeroStatement } from '../../components/HeroStatement';
+import { InlineError } from '../../components/InlineError';
+import { GamesExplorer } from '../../components/GamesExplorer';
+import { listGames } from '../../lib/api/catalogue';
+import { fr } from '../../lib/i18n/fr';
+
+const result = await listGames();
+---
+
+<ShopLayout title={fr.games.title} description={fr.games.description}>
+  <div class="container page">
+    <HeroStatement lead={fr.games.lead} rest={fr.games.rest} />
+    {result.ok ? (
+      result.data.games.length > 0 ? (
+        <GamesExplorer client:visible games={result.data.games} />
+      ) : (
+        <p class="ts-lead-serif empty">{fr.games.none}</p>
+      )
+    ) : (
+      <InlineError message={fr.home.unavailable} code={result.error.code} requestId={result.error.requestId} />
+    )}
+  </div>
+</ShopLayout>
+
+<style>
+  .page {
+    padding-block: var(--space-xl) var(--space-section);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xl);
+  }
+
+  .empty {
+    margin: 0;
+    color: var(--color-ink-muted);
+  }
+</style>

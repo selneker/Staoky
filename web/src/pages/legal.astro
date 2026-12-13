@@ -1,0 +1,24 @@
+---
+import ShopLayout from '../layouts/ShopLayout.astro';
+import { HeroStatement } from '../components/HeroStatement';
+import { fr } from '../lib/i18n/fr';
+---
+
+<ShopLayout title={fr.legal.title} description={fr.legal.intro}>
+  <div class="container page">
+    <HeroStatement lead={fr.legal.lead} rest={fr.legal.rest} />
+    <p class="ts-body">{fr.legal.intro}</p>
+  </div>
+</ShopLayout>
+
+<style>
+  .page {
+    padding-block: var(--space-section);
+    max-width: 64ch;
+  }
+
+  p {
+    margin: var(--space-md) 0 0;
+    color: var(--color-ink-muted);
+  }
+</style>

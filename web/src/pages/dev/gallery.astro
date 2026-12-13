@@ -1,0 +1,167 @@
+---
+import Base from '../../layouts/Base.astro';
+import { Button } from '../../components/Button';
+import { Field } from '../../components/Field';
+import { GameCard } from '../../components/GameCard';
+import { PlanCard } from '../../components/PlanCard';
+import { Money } from '../../components/Money';
+import { Skeleton } from '../../components/Skeleton';
+import { EmptyState } from '../../components/EmptyState';
+import { InlineError } from '../../components/InlineError';
+import { HeroStatement } from '../../components/HeroStatement';
+import { GamesExplorer } from '../../components/GamesExplorer';
+import type { GameSummary, Plan } from '../../lib/api/types';
+import { fr } from '../../lib/i18n/fr';
+
+// Development only: every component on one page, for screenshots. A production build answers 404.
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const games: GameSummary[] = [
+  { id: 'g1', code: 'free-fire', name: 'Free Fire', description: 'Diamants livrés sur ton compte.', imageUrl: '/samples/sample-1.png', regionNote: 'Global', productCount: 12, minPriceMga: 2500 },
+  { id: 'g2', code: 'mobile-legends', name: 'Mobile Legends', description: 'Diamants livrés sur ton compte.', imageUrl: '/samples/sample-2.png', regionNote: 'Global', productCount: 9, minPriceMga: 1800 },
+  { id: 'g3', code: 'no-art', name: 'Jeu sans visuel', description: 'La place laissée au visuel.', imageUrl: null, regionNote: null, productCount: 3, minPriceMga: 1000 },
+];
+const plans: Plan[] = [
+  { code: 'classic', name: 'Classic', priceMga: 25000, gameLimit: 3, trialDays: 7 },
+  { code: 'premium', name: 'Premium', priceMga: 60000, gameLimit: null, trialDays: 0 },
+];
+---
+
+<Base title="Galerie — dev" description="Composants, développement seulement">
+  <main class="container page">
+    <h1 class="ts-heading-xl">Galerie des composants</h1>
+
+    <section>
+      <h2 class="ts-label-mono label">Images · brut / dither</h2>
+      <div class="pair">
+        <img src="/images/hero-stand-in.jpg" alt="" width="600" height="400" />
+        <img class="dither" src="/images/hero-stand-in.jpg" alt="" width="600" height="400" />
+      </div>
+      <div class="pair">
+        <img src="/samples/sample-1.png" alt="" width="600" height="400" />
+        <img class="dither" src="/samples/sample-1.png" alt="" width="600" height="400" />
+      </div>
+    </section>
+
+    <section>
+      <h2 class="ts-label-mono label">HeroStatement</h2>
+      <HeroStatement lead={fr.home.heroLead} rest={fr.home.heroRest} />
+    </section>
+
+    <section>
+      <h2 class="ts-label-mono label">Button</h2>
+      <div class="row">
+        <Button variant="primary">Principal →</Button>
+        <Button variant="secondary">Secondaire</Button>
+        <Button variant="light" className="on-dark demoDark">Clair</Button>
+        <Button size="small" variant="primary">Petit</Button>
+        <Button href="/games" variant="secondary">Lien</Button>
+        <Button variant="primary" disabled>Désactivé</Button>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="ts-label-mono label">Money · Field</h2>
+      <div class="row"><Money amount={12500} /><Money amount={1000000} /></div>
+      <div class="fields">
+        <Field label="Identifiant de joueur" placeholder="123456789" hint="Visible sur ton profil dans le jeu." />
+        <Field label="E-mail" type="email" defaultValue="pas-un-email" error="Entre une adresse e-mail valide." />
+      </div>
+    </section>
+
+    <section>
+      <h2 class="ts-label-mono label">Skeleton · EmptyState · InlineError</h2>
+      <div class="row">
+        <Skeleton variant="card" className="skelCard" /><Skeleton variant="card" className="skelCard" /><Skeleton variant="card" className="skelCard" />
+      </div>
+      <div class="cols">
+        <EmptyState title="Aucune commande pour le moment." actionLabel="Voir les jeux →" actionHref="/games" />
+        <InlineError message="Le catalogue est indisponible pour le moment." code="UPSTREAM_ERROR" requestId="req_01HXAMPLE" retry />
+      </div>
+    </section>
+
+    <section>
+      <h2 class="ts-label-mono label">PlanCard</h2>
+      <div class="plans">
+        <PlanCard plan={plans[0]!} featured={true} href="/sign-in" />
+        <PlanCard plan={plans[1]!} href="/sign-in" />
+      </div>
+    </section>
+
+    <section>
+      <h2 class="ts-label-mono label">GameCard</h2>
+      <div class="cards">
+        {games.map((game) => <GameCard game={game} />)}
+      </div>
+    </section>
+
+    <section>
+      <h2 class="ts-label-mono label">GamesExplorer (îlot)</h2>
+      <GamesExplorer client:visible games={games} />
+    </section>
+  </main>
+</Base>
+
+<style is:global>
+  .page {
+    padding-block: var(--space-section);
+  }
+
+  section {
+    margin-top: var(--space-section);
+  }
+
+  .label {
+    margin: 0 0 var(--space-lg);
+    text-transform: uppercase;
+    color: var(--color-ink-muted);
+  }
+
+  .pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-lg);
+    margin-bottom: var(--space-lg);
+  }
+
+  .pair img {
+    width: 100%;
+    aspect-ratio: 3 / 2;
+    object-fit: cover;
+    border-radius: var(--radius-xs);
+  }
+
+  .dither {
+    filter: url(#dither);
+  }
+
+  .row,
+  .cols,
+  .fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-lg);
+  }
+
+  .demoDark {
+    padding: var(--space-lg);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-dark);
+  }
+
+  .skelCard {
+    flex: none;
+    width: 180px;
+  }
+
+  .cols > * {
+    flex: 1 1 320px;
+  }
+
+  .plans,
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: var(--space-lg);
+  }
+</style>

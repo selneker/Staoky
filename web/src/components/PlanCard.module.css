@@ -1,0 +1,49 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--space-xl);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface-card);
+}
+
+.featured {
+  border-color: var(--color-ink);
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.priceLine {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-xs);
+}
+
+.per {
+  color: var(--color-ink-muted);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex: 1 1 auto;
+}
+
+.list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.trial {
+  color: var(--color-success);
+}

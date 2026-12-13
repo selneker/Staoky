@@ -1,0 +1,21 @@
+.skel {
+  background: var(--color-surface-strong);
+  border-radius: var(--radius-xs);
+  animation: breathe 1.2s var(--ease) infinite alternate;
+}
+
+.card {
+  aspect-ratio: 3 / 4;
+  width: 100%;
+}
+
+.text {
+  height: 12px;
+  width: 60%;
+}
+
+@keyframes breathe {
+  to {
+    opacity: 0.45;
+  }
+}

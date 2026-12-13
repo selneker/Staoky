@@ -1,0 +1,32 @@
+---
+import Base from '../layouts/Base.astro';
+import ShopLayout from '../layouts/ShopLayout.astro';
+import { HeroStatement } from '../components/HeroStatement';
+import { Button } from '../components/Button';
+import { fr } from '../lib/i18n/fr';
+---
+
+<ShopLayout title={fr.signIn.title} description={fr.signIn.body}>
+  <div class="container page">
+    <HeroStatement lead={fr.signIn.lead} rest={fr.signIn.rest} />
+    <p class="ts-lead-serif">{fr.signIn.body}</p>
+    <div class="action">
+      <Button href="/" variant="secondary">← {fr.nav.home}</Button>
+    </div>
+  </div>
+</ShopLayout>
+
+<style>
+  .page {
+    padding-block: var(--space-section);
+  }
+
+  p {
+    margin: var(--space-md) 0 0;
+    color: var(--color-ink-muted);
+  }
+
+  .action {
+    margin-top: var(--space-xl);
+  }
+</style>

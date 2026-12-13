@@ -1,0 +1,9 @@
+.statement {
+  margin: 0;
+  max-width: 24ch;
+  text-wrap: balance;
+}
+
+.statement > strong {
+  font-weight: 600;
+}

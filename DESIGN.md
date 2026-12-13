@@ -22,6 +22,8 @@ colors:
   ink-muted: "#5e5d59"
   ink-subtle: "#87867f"
   ink-faint: "#b0aea5"
+  danger: "#a13d2c"
+  success: "#356b4d"
 
 typography:
   display-serif:
@@ -427,6 +429,8 @@ Density is low and the grid strict: a 1280px column with 80px gutters, cards in 
 - **Muted** (`{colors.ink-muted}` — #5e5d59): dates, categories, card descriptions and attributions.
 - **Subtle** (`{colors.ink-subtle}` — #87867f): footer links, footer accordion labels and Institute problem descriptions.
 - **Faint** (`{colors.ink-faint}` — #b0aea5): mono section labels on dark bands, such as "PROBLEMS WE'RE WORKING ON".
+- **Danger** (`{colors.danger}` — #a13d2c): error text and error outlines on light surfaces only (6.19:1 on `{colors.canvas}`; 2.83:1 on `{colors.surface-dark}`, never there).
+- **Success** (`{colors.success}` — #356b4d): confirmed payments and delivered orders on light surfaces only (5.93:1 on `{colors.canvas}`).
 
 ## Typography
 
@@ -492,6 +496,10 @@ The footer is an accordion even on desktop; carousels page horizontally.
 
 #### Image Behavior
 Card art keeps a 4px radius and fixed aspect; the video fills its band.
+
+#### Motion
+
+One curve for everything, `cubic-bezier(0.2, 0, 0, 1)`. Feedback on a control lasts 150 ms; something that enters lasts 240 ms and moves no more than 8 px. Nothing loops, nothing animates width or height, and `prefers-reduced-motion: reduce` turns every transition off. Images carry one treatment: an ordered dither (a 4 px grid, posterised to eleven steps per channel), applied to game artwork and hero pictures alike.
 
 ## Elevation & Depth
 
@@ -657,6 +665,7 @@ Collage art sits in portrait tiles on the home (308px wide) and square tiles in 
 - Keep navigation as 28px `nav-pill` items with `{rounded.full}` and mark the current section with `nav-pill-active`.
 - Lead every card with the `button-related` dots, category and date in `{colors.ink-muted}`.
 - End every page in the `footer` on `{colors.surface-dark}`.
+- Give keyboard focus a 2 px `{colors.ink}` outline, 2 px outside the control (`{colors.on-primary}` on dark bands): every hairline and fill step sits under 3:1, so they cannot mark focus, an error or an active input on their own.
 
 ### Don't
 - Don't introduce a brand hue for buttons or links; color belongs to the collage art.

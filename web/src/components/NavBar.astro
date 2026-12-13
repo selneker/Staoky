@@ -1,0 +1,36 @@
+---
+import { fr } from '../lib/i18n/fr';
+import { Icon } from './Icon';
+import s from './NavBar.module.css';
+
+interface Props {
+  /** Pathname of the page being rendered: marks the active pill. */
+  pathname: string;
+}
+
+const { pathname } = Astro.props;
+const LINKS = [
+  { href: '/games', label: fr.nav.games },
+  { href: '/#plans', label: fr.nav.plans },
+  { href: '/#how', label: fr.nav.how },
+  { href: '/#faq', label: fr.nav.faq },
+];
+---
+
+<header class={s.bar}>
+  <div class:list={[s.row, 'container']}>
+    <a class={s.wordmark} href="/">{fr.brand}</a>
+    <nav class={s.pills} aria-label={fr.nav.home}>
+      {LINKS.map((link) => (
+        <a class:list={[s.pill, link.href === pathname && s.active]} href={link.href}>{link.label}</a>
+      ))}
+    </nav>
+    <div class={s.actions}>
+      <a class={s.iconButton} href="/games" aria-label={fr.nav.search}>
+        <Icon name="search" trigger="manual" />
+      </a>
+      <span class={s.signIn}><slot name="session" /></span>
+      <slot name="menu" />
+    </div>
+  </div>
+</header>

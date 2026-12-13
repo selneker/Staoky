@@ -1,0 +1,300 @@
+---
+import Base from '../layouts/Base.astro';
+import ShopLayout from '../layouts/ShopLayout.astro';
+import { HeroStatement } from '../components/HeroStatement';
+import { Button } from '../components/Button';
+import { EmptyState } from '../components/EmptyState';
+import { InlineError } from '../components/InlineError';
+import { PlanCard } from '../components/PlanCard';
+import { GameCard } from '../components/GameCard';
+import { GoogleButton } from '../components/GoogleButton';
+import { listGames, listPlans } from '../lib/api/catalogue';
+import { fr } from '../lib/i18n/fr';
+import type { GameSummary, Plan } from '../lib/api/types';
+
+// The catalogue is public: read on the server, never cached when the API does not answer.
+const [gamesResult, plansResult] = await Promise.all([listGames(), listPlans()]);
+const games: GameSummary[] = gamesResult.ok ? gamesResult.data.games : [];
+const plans: Plan[] = plansResult.ok ? plansResult.data.plans : [];
+const featured = plans[0];
+---
+
+<ShopLayout title={fr.home.title} description={fr.home.description}>
+  <section class="hero container">
+    <div class="heroText">
+      <HeroStatement lead={fr.home.heroLead} rest={fr.home.heroRest} />
+      <p class="ts-lead-serif sub">{fr.home.heroSub}</p>
+
+      <div class="card">
+        <GoogleButton client:visible />
+        <div class="or" aria-hidden="true">
+          <span>{fr.home.or}</span>
+        </div>
+        <Button href="/sign-in" variant="primary" block>
+          {fr.home.email} →
+        </Button>
+        <p class="ts-caption legal">
+          {fr.home.legal} <a href="/legal">{fr.home.legalLink}</a> {fr.home.legalAnd}
+          <a href="/legal">{fr.home.privacyLink}</a>.
+        </p>
+      </div>
+    </div>
+
+    <div class="heroArt">
+      <img src="/images/hero-stand-in.jpg" alt="" width="735" height="1033" fetchpriority="high" decoding="async" />
+    </div>
+  </section>
+
+  <section id="plans" class="container section">
+    <HeroStatement lead={fr.home.plansLead} rest={fr.home.plansRest} className="sectionTitle" />
+    {plansResult.ok ? (
+      <div class="planGrid">
+        {plans.map((plan) => (
+          <PlanCard plan={plan} featured={plan.code === featured?.code} href="/sign-in" client:visible />
+        ))}
+      </div>
+    ) : (
+      <InlineError message={fr.home.unavailable} code={plansResult.error.code} requestId={plansResult.error.requestId} />
+    )}
+  </section>
+
+  <section id="how" class="container section">
+    <p class="ts-label-mono label">···</p>
+    <h2 class="ts-heading-lg">{fr.home.howTitle}</h2>
+    <ol class="steps">
+      {fr.home.steps.map(([title, text], index) => (
+        <li>
+          <span class="ts-label-mono step">0{index + 1}</span>
+          <h3 class="ts-title-sm">{title}</h3>
+          <p class="ts-body-sm">{text}</p>
+        </li>
+      ))}
+    </ol>
+  </section>
+
+  <section id="games" class="container section">
+    <HeroStatement lead={fr.home.gamesLead} rest={fr.home.gamesRest} className="sectionTitle" />
+    {gamesResult.ok ? (
+      <div class="gameGrid">
+        {games.slice(0, 4).map((game) => (
+          <GameCard game={game} />
+        ))}
+      </div>
+    ) : (
+      <InlineError message={fr.home.unavailable} code={gamesResult.error.code} requestId={gamesResult.error.requestId} />
+    )}
+    <a class="ts-body all" href="/games">{fr.home.allGamesLink}</a>
+  </section>
+
+  <section id="faq" class="container section">
+    <h2 class="ts-heading-lg faqTitle">{fr.home.faqTitle}</h2>
+    <div class="faq">
+      {fr.home.faq.map(([question, answer]) => (
+        <details>
+          <summary>
+            <span>{question}</span>
+            <span class="chev" aria-hidden="true">+</span>
+          </summary>
+          <p class="ts-body">{answer}</p>
+        </details>
+      ))}
+    </div>
+  </section>
+
+</ShopLayout>
+
+<style>
+  :global(.sectionTitle) {
+    margin-bottom: var(--space-xl);
+  }
+
+  /* Operate: the hero is the sign-in card and the artwork, nothing before it. */
+  .hero {
+    display: grid;
+    gap: var(--space-xl);
+    padding-block: var(--space-xl);
+  }
+
+  .sub {
+    margin: var(--space-md) 0;
+    color: var(--color-ink-muted);
+  }
+
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+    max-width: 420px;
+    padding: var(--space-lg);
+    border: 1px solid var(--color-hairline);
+    border-radius: var(--radius-xl);
+    background: var(--color-surface-card);
+  }
+
+  .or {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    color: var(--color-ink-muted);
+    font-size: 13px;
+    line-height: 20px;
+  }
+
+  .or::before,
+  .or::after {
+    content: '';
+    flex: 1 1 auto;
+    height: 1px;
+    background: var(--color-hairline);
+  }
+
+  .legal {
+    margin: 0;
+    color: var(--color-ink-muted);
+    text-align: center;
+  }
+
+  .legal a {
+    color: var(--color-ink);
+  }
+
+  .heroArt {
+    overflow: hidden;
+    border-radius: var(--radius-xl);
+    background: var(--color-surface-strong);
+    aspect-ratio: 1 / 1;
+  }
+
+  .heroArt img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: url(#dither);
+  }
+
+  .section {
+    padding-block: var(--space-section);
+  }
+
+
+
+  .planGrid {
+    display: grid;
+    gap: var(--space-lg);
+  }
+
+  .label {
+    margin: 0 0 var(--space-xs);
+    color: var(--color-ink-muted);
+  }
+
+  .steps {
+    display: grid;
+    gap: var(--space-xl);
+    margin: var(--space-xl) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .steps li {
+    padding-top: var(--space-md);
+    border-top: 1px solid var(--color-hairline);
+  }
+
+  .step {
+    display: block;
+    margin-bottom: var(--space-xs);
+    text-transform: uppercase;
+    color: var(--color-ink-muted);
+  }
+
+  .steps h3 {
+    margin: 0 0 var(--space-xs);
+  }
+
+  .steps p {
+    margin: 0;
+    color: var(--color-ink-muted);
+  }
+
+  .gameGrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-xl) var(--space-md);
+  }
+
+  .all {
+    display: inline-block;
+    margin-top: var(--space-xl);
+  }
+
+  .faqTitle {
+    margin: 0 0 var(--space-lg);
+  }
+
+  .faq {
+    max-width: 760px;
+  }
+
+  .faq details {
+    border-top: 1px solid var(--color-hairline);
+  }
+
+  .faq summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+    padding-block: var(--space-lg);
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 25.5px;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .faq summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .faq summary:hover .chev {
+    transform: rotate(45deg);
+  }
+
+  .chev {
+    font-family: var(--font-mono);
+    font-weight: 400;
+    color: var(--color-ink-muted);
+    transition: transform var(--dur-feedback) var(--ease);
+  }
+
+  .faq details[open] .chev {
+    transform: rotate(45deg);
+  }
+
+  .faq p {
+    margin: 0;
+    padding-bottom: var(--space-lg);
+    color: var(--color-ink-muted);
+  }
+
+  @media (min-width: 900px) {
+    .hero {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+      align-items: center;
+      padding-block: var(--space-section);
+    }
+
+    .planGrid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .steps {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .gameGrid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+</style>
