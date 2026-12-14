@@ -105,9 +105,16 @@ export async function catalogueSections(
     .orderBy(options.sort === 'popular' ? desc(sql`count(${gameProducts.id})`) : asc(games.name));
 
   const sections = groupSections(rows, options.limitPerSection);
-  return options.sort === 'popular'
-    ? sections.sort((a, b) => b.gameCount - a.gameCount)
-    : sections.sort((a, b) => (a.bigCategoryName ?? '').localeCompare(b.bigCategoryName ?? ''));
+  if (options.sort === 'popular') return sections.sort((a, b) => b.gameCount - a.gameCount);
+  // Games the supplier gives no parent category keep their own section, and it goes last.
+  return sections.sort((a, b) => {
+    const left = a.bigCategoryName ?? '';
+    const right = b.bigCategoryName ?? '';
+    if (left === right) return 0;
+    if (left === '') return 1;
+    if (right === '') return -1;
+    return left.localeCompare(right);
+  });
 }
 
 export async function getGameByCode(ctx: ServiceContext, code: string) {
