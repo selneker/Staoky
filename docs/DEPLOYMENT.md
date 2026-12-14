@@ -72,6 +72,7 @@ npx wrangler secret put MACRODROID_WEBHOOK_SECRET -e production # >= 16 chars, y
 npx wrangler secret put S2U_API_KEY             -e production
 npx wrangler secret put S2U_WEBHOOK_SECRET      -e production   # >= 16 chars, given by Shop2Topup
 npx wrangler secret put MAILRELAY_TOKEN         -e production   # if MAIL_PROVIDER=mailrelay
+npx wrangler secret put FX_API_KEY              -e production   # P2P.army API key (§4)
 npx wrangler secret put ORANGE_MONEY_NUMBER     -e production   # required: see below
 ```
 
@@ -93,9 +94,12 @@ is registered (§7) and signs its requests with it.
 
 Non-secret values live in `wrangler.jsonc` under `env.production.vars`
 (`ENVIRONMENT`, `INTEGRATIONS_MODE=live`, `PUBLIC_BASE_URL`, `APP_BASE_URL`,
-`CORS_ORIGINS`, `MAIL_PROVIDER=mailrelay`, `MAIL_FROM`). Adjust them if the
+`CORS_ORIGINS`, `FX_USD_MGA`, `TOPUP_MARGIN_MGA`, `FX_SAFETY_PERCENT`,
+`FX_PAYMENT_METHOD`, `MAIL_PROVIDER=mailrelay`, `MAIL_FROM`). Adjust them if the
 domain differs; moving to an independent domain is only a change of these
-values (plus DNS), never a code change.
+values (plus DNS), never a code change. `FX_USD_MGA` and `TOPUP_MARGIN_MGA` are
+the rate and the fixed per-top-up margin the shop prices with; the exchange-rate
+sync overwrites the rate in the database (§4).
 
 `src/env.ts` refuses to boot a production Worker when `AUTH_PEPPER` is short,
 `ADMIN_EMAIL` is missing or invalid, `MAIL_PROVIDER` is not `mailrelay` (nobody
@@ -173,8 +177,35 @@ npx wrangler deploy      # picks up .wrangler/deploy/config.json -> dist/server/
   prices (`costUsd × FX + margin`).
 
 After deploy, check Workers → Triggers → Cron Events, and inspect
-`cron.maintenance` / `cron.catalog_sync` entries in the logs (Observability is
-enabled in `wrangler.jsonc`).
+`cron.maintenance` / `cron.catalog_sync` / `cron.fx_sync` entries in the logs
+(Observability is enabled in `wrangler.jsonc`).
+
+### Exchange rate (P2P.army)
+
+The shop sells in Ariary and buys in USD, so every price goes through one number:
+`app_settings.fx_usd_mga`, MGA per USD. `src/services/fx.service.ts` refreshes it
+from P2P.army (`POST /v1/api/get_p2p_prices`, `USDT`/`MGA` on `binance`), which is
+the market where Orange Money MGA actually trades.
+
+- **Cadence** (`0 */6 * * *` in `wrangler.jsonc`): 4 calls a day, ~120 a month,
+  against an allowance of 1000 requests a month. Change the expression there,
+  not in the code; keep at least an order of magnitude of headroom for manual calls.
+- **Safety margin** (`FX_SAFETY_PERCENT`, default 2): the quote's BUY side — what
+  we pay in MGA to acquire the dollars — raised by that percentage, rounded up. It
+  covers the P2P spread, the transfer fee and the rate moving between the sync and
+  the order. `TOPUP_MARGIN_MGA` (500 Ar) is the separate fixed margin per top-up.
+- **Which market price**: `FX_PAYMENT_METHOD` pins one payment method (set it to
+  the Orange Money code so the shop follows the price it can actually trade at);
+  empty uses the most liquid method on the market. Find the code once:
+  `curl -X POST https://p2p.army/v1/api/get_popular_p2p_payment_methods -H "X-APIKEY: $FX_API_KEY" -H 'content-type: application/json' -d '{"market":"binance","fiat":"MGA","limit":20}'`
+- **Failure and safety**: an unreachable feed, a missing key or a quote outside half
+  to twice the rate in use is refused (`fx.sync_failed`, `fx.rate_rejected`) and the
+  previous rate stays: the shop never prices on a guessed number. A successful run
+  logs `fx.rate_updated` with the raw quote, the margin and the previous rate.
+- **By hand**: `PUT /v1/admin/settings` with `{"fxUsdMga": …}` overrides the stored
+  rate immediately (the next sync replaces it), and `GET /v1/admin/settings` shows
+  the rate currently in effect.
+
 
 ## 5. Cloudflare WAF and rate limiting
 
@@ -359,6 +390,7 @@ files take several minutes because every request crosses the network to Neon.
 - [ ] `GET /v1/health?deep=1` returns 200
 - [ ] WAF rules active, `/v1/admin` restricted
 - [ ] Cron triggers listed, first maintenance run observed in logs
+- [ ] `FX_API_KEY` set, first `fx.rate_updated` observed, live rate recorded in `app_settings`
 - [ ] Shop2Topup webhook registered and `webhook.test` returns 200
 - [ ] MacroDroid macro installed, a real small transfer is matched end to end
 - [ ] A first real order is delivered and appears in the admin dashboard

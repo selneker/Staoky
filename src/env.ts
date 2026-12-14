@@ -64,6 +64,11 @@ const envSchema = z
 
     TOPUP_MARGIN_MGA: intWithDefault(500, 0),
     FX_USD_MGA: z.coerce.number().positive().default(4500),
+    /** Exchange rate: the P2P.army quote plus this uplift, stored as `fx_usd_mga`. */
+    FX_SAFETY_PERCENT: z.coerce.number().min(0).max(25).default(2),
+    /** P2P payment method to quote (e.g. the Orange Money code); empty quotes the whole market. */
+    FX_PAYMENT_METHOD: z.string().default(''),
+    FX_API_KEY: optionalString,
     MEMBERSHIP_CLASSIC_MGA: intWithDefault(25_000, 1),
     MEMBERSHIP_PREMIUM_MGA: intWithDefault(45_000, 1),
     PREMIUM_TRIAL_DAYS: intWithDefault(3, 0),
@@ -161,6 +166,7 @@ export type AppConfig = Readonly<{
   paymentOverpayToleranceMga: number;
   topupMarginMga: number;
   fxUsdMga: number;
+  fx: { safetyPercent: number; paymentMethod: string | undefined; apiKey: string | undefined };
   membership: { classicMga: number; premiumMga: number; premiumTrialDays: number; periodDays: number };
   mail: {
     provider: 'console' | 'mailrelay' | 'sendpulse' | 'memory';
@@ -207,6 +213,9 @@ export interface Env {
   PAYMENT_OVERPAY_TOLERANCE_MGA?: string;
   TOPUP_MARGIN_MGA?: string;
   FX_USD_MGA?: string;
+  FX_SAFETY_PERCENT?: string;
+  FX_PAYMENT_METHOD?: string;
+  FX_API_KEY?: string;
   MEMBERSHIP_CLASSIC_MGA?: string;
   MEMBERSHIP_PREMIUM_MGA?: string;
   PREMIUM_TRIAL_DAYS?: string;
@@ -278,6 +287,11 @@ export function loadConfig(env: Env): AppConfig {
     paymentOverpayToleranceMga: parsedEnv.PAYMENT_OVERPAY_TOLERANCE_MGA,
     topupMarginMga: parsedEnv.TOPUP_MARGIN_MGA,
     fxUsdMga: parsedEnv.FX_USD_MGA,
+    fx: {
+      safetyPercent: parsedEnv.FX_SAFETY_PERCENT,
+      paymentMethod: parsedEnv.FX_PAYMENT_METHOD || undefined,
+      apiKey: parsedEnv.FX_API_KEY,
+    },
     membership: {
       classicMga: parsedEnv.MEMBERSHIP_CLASSIC_MGA,
       premiumMga: parsedEnv.MEMBERSHIP_PREMIUM_MGA,

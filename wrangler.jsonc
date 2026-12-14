@@ -6,7 +6,7 @@
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
   "triggers": {
-    "crons": ["*/5 * * * *", "0 3 * * *"]
+    "crons": ["*/5 * * * *", "0 3 * * *", "0 */6 * * *"]
   },
   "vars": {
     "ENVIRONMENT": "development",
@@ -15,6 +15,10 @@
     "PUBLIC_BASE_URL": "http://localhost:8787",
     "APP_BASE_URL": "http://localhost:3000",
     "CORS_ORIGINS": "http://localhost:3000",
+    "FX_USD_MGA": "4500",
+    "TOPUP_MARGIN_MGA": "500",
+    "FX_SAFETY_PERCENT": "2",
+    "FX_PAYMENT_METHOD": "",
     "ENABLE_API_DOCS": "true"
   },
   "env": {
@@ -27,6 +31,10 @@
         "PUBLIC_BASE_URL": "https://api.staoky.fondeo.store",
         "APP_BASE_URL": "https://staoky.fondeo.store",
         "CORS_ORIGINS": "https://staoky.fondeo.store",
+        "FX_USD_MGA": "4500",
+        "TOPUP_MARGIN_MGA": "500",
+        "FX_SAFETY_PERCENT": "2",
+        "FX_PAYMENT_METHOD": "",
         "MAIL_PROVIDER": "mailrelay",
         "MAIL_FROM": "Staoky <no-reply@staoky.fondeo.store>",
         "ENABLE_API_DOCS": "false"
