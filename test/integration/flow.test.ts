@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { resetRateLimits } from '../../src/lib/rate-limit';
-import { orders, payments, subscriptions } from '../../src/db/schema';
+import { orders, payments, subscriptions, webhookEvents } from '../../src/db/schema';
 import { reconcileSupplierOrder } from '../../src/services/delivery.service';
 import { expireStalePayments } from '../../src/services/payments.service';
 import { adminSession, api, registerCustomer, startPremiumTrial, type Session } from '../helpers/api';
@@ -428,5 +428,17 @@ describe('admin API', () => {
       headers: { 'x-sms-gateway-secret': 'wrong-secret' },
     });
     expect(response.status).toBe(401);
+  });
+
+  it('answers the unsigned probe Shop2Topup sends before saving a webhook URL', async () => {
+    const [before] = await db.select({ count: sql<number>`count(*)::int` }).from(webhookEvents);
+    const response = await api('/v1/webhooks/shop2topup', {
+      body: { event: 'webhook.test', url: 'https://api.staoky.fondeo.store/v1/webhooks/shop2topup' },
+    });
+
+    expect(response.status).toBe(200);
+    // No side effect: the signing secret is what authorises an event.
+    const [after] = await db.select({ count: sql<number>`count(*)::int` }).from(webhookEvents);
+    expect(after?.count).toBe(before?.count);
   });
 });

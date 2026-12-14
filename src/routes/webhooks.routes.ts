@@ -71,15 +71,31 @@ routes.post('/macrodroid', rateLimit({ name: 'webhook.macrodroid', limit: 120, w
   return c.json(result);
 });
 
-routes.post('/shop2topup', async (c) => {
+routes.post('/shop2topup', rateLimit({ name: 'webhook.shop2topup', limit: 300, windowSeconds: 60 }), async (c) => {
   const config = c.get('config');
+  const rawBody = await c.req.text();
+  const signatureHeader = c.req.header('x-shop2topup-signature') ?? null;
+
+  /*
+   * Shop2Topup validates a webhook URL with an unsigned POST and only reveals the
+   * signing secret once the URL is saved. Answer that probe 2xx and write nothing:
+   * a request that claims an event still has to be signed.
+   */
+  if (signatureHeader === null) {
+    logger.info('s2u.webhook.probe', {
+      requestId: c.get('requestId'),
+      event: c.req.header('x-shop2topup-event') ?? null,
+      bytes: rawBody.length,
+      ip: c.req.header('cf-connecting-ip') ?? null,
+    });
+    return c.json({ status: 'ok' });
+  }
+
   if (!config.s2u.webhookSecret) {
     logger.error('s2u.webhook_unconfigured', { requestId: c.get('requestId') });
     throw new AppError('INTERNAL_ERROR', 'The supplier webhook is not configured');
   }
 
-  const rawBody = await c.req.text();
-  const signatureHeader = c.req.header('x-shop2topup-signature') ?? null;
   if (!(await verifyShop2TopupSignature(rawBody, signatureHeader, config.s2u.webhookSecret))) {
     logger.warn('s2u.webhook_bad_signature', { requestId: c.get('requestId') });
     throw new AppError('UNAUTHENTICATED', 'Invalid webhook signature');
