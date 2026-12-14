@@ -3,18 +3,90 @@ import ShopLayout from '../../layouts/ShopLayout.astro';
 import { HeroStatement } from '../../components/HeroStatement';
 import { InlineError } from '../../components/InlineError';
 import { GamesExplorer } from '../../components/GamesExplorer';
-import { listGames } from '../../lib/api/catalogue';
-import { fr } from '../../lib/i18n/fr';
+import { GameCard } from '../../components/GameCard';
+import { Button } from '../../components/Button';
+import { getCatalogue } from '../../lib/api/catalogue';
+import { fill, fr } from '../../lib/i18n/fr';
 
-const result = await listGames();
+// Filters are links: the page is browsable without JavaScript. `big` opens one parent
+// category, otherwise the page shows every section with a cutout and a "Voir plus".
+const big = Number(Astro.url.searchParams.get('big')) || undefined;
+const popular = Astro.url.searchParams.get('sort') === 'popular';
+const result = await getCatalogue({ big, sort: popular ? 'popular' : 'name', limit: big === undefined ? 8 : 60 });
+const sections = result.ok ? result.data.sections : [];
+
+/**
+ * The overview shows the first sections only: every parent category stays reachable
+ * through the chip row, and 34 sections of eight cards would make a page nobody scrolls.
+ */
+const OVERVIEW_SECTIONS = 10;
+const shown = big === undefined ? sections.slice(0, OVERVIEW_SECTIONS) : sections;
+
+// The chip row lists every section, so a filtered page fetches the overview too (cached).
+const overviewResult = big === undefined ? result : await getCatalogue({ limit: 1 });
+const overview = overviewResult.ok ? overviewResult.data.sections : [];
+const chips = [
+  { label: fr.games.all, href: '/games', active: big === undefined && !popular },
+  { label: fr.games.popular, href: '/games?sort=popular', active: popular && big === undefined },
+  ...overview.map((section) => ({
+    label: section.bigCategoryName ?? fr.games.other,
+    href: `/games?big=${section.bigCategoryId}`,
+    active: big !== undefined && big === section.bigCategoryId,
+  })),
+];
 ---
 
 <ShopLayout title={fr.games.title} description={fr.games.description}>
   <div class="container page">
     <HeroStatement lead={fr.games.lead} rest={fr.games.rest} />
+
     {result.ok ? (
-      result.data.games.length > 0 ? (
-        <GamesExplorer client:visible games={result.data.games} />
+      sections.length > 0 ? (
+        <>
+          <nav class="chips" aria-label={fr.games.filterLabel}>
+            {chips.map((chip) => (
+              <a class:list={['chip', 'ts-caption', chip.active && 'chipActive']} href={chip.href} aria-current={chip.active ? 'page' : undefined}>
+                {chip.label}
+              </a>
+            ))}
+          </nav>
+
+          {shown.map((section) => (
+            <section class="section" aria-labelledby={`big-${section.bigCategoryId}`}>
+              <div class="head">
+                <h2 id={`big-${section.bigCategoryId}`} class="ts-heading-md">
+                  {section.bigCategoryName ?? fr.games.other}
+                </h2>
+                <p class="ts-label-mono count">{fill(fr.games.count, { count: section.gameCount }).toUpperCase()}</p>
+              </div>
+
+              {big !== undefined ? (
+                <GamesExplorer client:visible games={section.games} />
+              ) : (
+                <ul class="grid">
+                  {section.games.map((game) => (
+                    <li>
+                      <GameCard game={game} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {section.gameCount > section.games.length ? (
+                <div class="more">
+                  <Button size="small" href={`/games?big=${section.bigCategoryId}`}>
+                    {fr.games.seeAll} →
+                  </Button>
+                  {big !== undefined ? (
+                    <span class="ts-caption note">
+                      {fill(fr.games.partial, { shown: section.games.length, count: section.gameCount })}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+            </section>
+          ))}
+        </>
       ) : (
         <p class="ts-lead-serif empty">{fr.games.none}</p>
       )
@@ -30,6 +102,97 @@ const result = await listGames();
     display: flex;
     flex-direction: column;
     gap: var(--space-xl);
+  }
+
+  /* Quick filters: the pinned 28px pill, one row, scrolls sideways instead of wrapping thin. */
+  .chips {
+    display: flex;
+    gap: var(--space-xxs);
+    overflow-x: auto;
+    padding-block: var(--space-xxs);
+    scrollbar-width: none;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    height: 28px;
+    padding: 0 14px;
+    border: 1px solid var(--color-hairline);
+    border-radius: var(--radius-full);
+    background: var(--color-surface-card);
+    color: var(--color-hairline-dark);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .chip:hover {
+    background: var(--color-surface-strong);
+  }
+
+  .chipActive {
+    border-color: var(--color-hairline);
+    background: var(--color-surface-strong);
+    color: var(--color-charcoal);
+    font-weight: 600;
+  }
+
+  .section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-lg);
+  }
+
+  .head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-md);
+    padding-bottom: var(--space-xs);
+    border-bottom: 1px solid var(--color-hairline);
+  }
+
+  .head h2 {
+    margin: 0;
+  }
+
+  .count {
+    margin: 0;
+    color: var(--color-ink-subtle);
+    text-transform: uppercase;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-xl) var(--space-md);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* Three rows on desktop: beyond that the section ends in "Voir plus". */
+  @media (min-width: 900px) {
+    .grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  @media (min-width: 1440px) {
+    .grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  .more {
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
+  }
+
+  .note {
+    margin: 0;
+    color: var(--color-ink-muted);
   }
 
   .empty {

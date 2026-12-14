@@ -44,8 +44,7 @@ export interface GameSummary {
 }
 
 /** One dynamic field the supplier declares for a product; `requirements` arrives as untyped JSON. */
-export interface RequirementField {
-  fieldName: string;
+export interface RequirementField {  fieldName: string;
   dataType: string;
   placeholder?: string;
   selectOptions?: string[];
@@ -66,6 +65,29 @@ export interface Product {
 
 export interface GameDetail extends Omit<GameSummary, 'productCount' | 'minPriceMga'> {
   products: Product[];
+  bigCategoryId: number | null;
+  bigCategoryName: string | null;
+  /** The same game in another country or on another server. */
+  variants: GameVariant[];
+}
+
+export interface GameVariant {
+  code: string;
+  name: string;
+  regionNote: string | null;
+}
+
+export interface CatalogueGame extends GameSummary {
+  bigCategoryId: number | null;
+  bigCategoryName: string | null;
+}
+
+/** One parent category of the supplier's catalogue: a game and its variants. */
+export interface CatalogueSection {
+  bigCategoryId: number | null;
+  bigCategoryName: string | null;
+  gameCount: number;
+  games: CatalogueGame[];
 }
 
 export interface Plan {

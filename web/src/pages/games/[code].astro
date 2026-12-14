@@ -6,7 +6,7 @@ import { Button } from '../../components/Button';
 import { BuyPanel } from '../../components/BuyPanel';
 import { Icon } from '../../components/Icon';
 import { getGame } from '../../lib/api/catalogue';
-import { fr } from '../../lib/i18n/fr';
+import { fr, fill } from '../../lib/i18n/fr';
 import { askedFieldLabels } from '../../lib/order';
 import { formatMga } from '../../lib/format';
 
@@ -44,6 +44,25 @@ const askedFields = (requirements) => askedFieldLabels(requirements);
             </div>
           ) : null}
         </header>
+
+        {game.variants.length > 1 ? (
+          <details class="variants" open={game.variants.length <= 16}>
+            <summary class="variantsLabel ts-caption">{fill(fr.game.variants, { count: game.variants.length })}</summary>
+            <ul class="variantsList">
+              {game.variants.map((variant) => (
+                <li>
+                  <a
+                    class:list={['variant', 'ts-caption', variant.code === game.code && 'variantActive']}
+                    href={`/games/${encodeURIComponent(variant.code)}`}
+                    aria-current={variant.code === game.code ? 'page' : undefined}
+                  >
+                    {variant.name}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
 
         <section class="packs" aria-labelledby="packs-title">
           <h2 id="packs-title" class="ts-heading-lg">{fr.game.packs}</h2>
@@ -110,6 +129,48 @@ const askedFields = (requirements) => askedFieldLabels(requirements);
   .back a:hover,
   .backLink:hover {
     color: var(--color-ink);
+  }
+
+  /* The country or server picker: the same game elsewhere, 28px pills. */
+  .variants {
+    margin-bottom: var(--space-xl);
+  }
+
+  .variantsLabel {
+    margin: 0 0 var(--space-xs);
+    color: var(--color-ink-muted);
+    cursor: pointer;
+  }
+
+  .variantsList {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xxs);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .variant {
+    display: inline-flex;
+    align-items: center;
+    height: 28px;
+    padding: 0 14px;
+    border: 1px solid var(--color-hairline);
+    border-radius: var(--radius-full);
+    background: var(--color-surface-card);
+    color: var(--color-hairline-dark);
+    text-decoration: none;
+  }
+
+  .variant:hover {
+    background: var(--color-surface-strong);
+  }
+
+  .variantActive {
+    background: var(--color-surface-strong);
+    color: var(--color-charcoal);
+    font-weight: 600;
   }
 
   .head {
