@@ -2,22 +2,30 @@
 import ShopLayout from '../../layouts/ShopLayout.astro';
 import { HeroStatement } from '../../components/HeroStatement';
 import { Money } from '../../components/Money';
+import { Button } from '../../components/Button';
+import { BuyPanel } from '../../components/BuyPanel';
 import { Icon } from '../../components/Icon';
-import { getGame, requirementFields } from '../../lib/api/catalogue';
+import { getGame } from '../../lib/api/catalogue';
 import { fr } from '../../lib/i18n/fr';
+import { askedFieldLabels } from '../../lib/order';
 import { formatMga } from '../../lib/format';
 
 const code = Astro.params.code ?? '';
+const initialProductId = Astro.url.searchParams.get('buy');
 const result = await getGame(code);
 
-// Read-only in this step: the pack list and what each pack asks for, no way to buy yet.
 if (!result.ok || result.data.game.products.length === 0) {
   Astro.response.status = 404;
 }
 const game = result.ok ? result.data.game : null;
+const buyHref = (productId) => `/games/${encodeURIComponent(code)}?buy=${encodeURIComponent(productId)}`;
+const askedFields = (requirements) => askedFieldLabels(requirements);
 ---
 
 <ShopLayout title={game ? fr.game.title.replace('{name}', game.name) : `${fr.brand}`} description={game?.description ?? fr.game.notFound}>
+  {game ? (
+    <BuyPanel client:load gameName={game.name} products={game.products} initialProductId={initialProductId} />
+  ) : null}
   <div class="container page">
     {game ? (
       <>
@@ -41,20 +49,24 @@ const game = result.ok ? result.data.game : null;
           <h2 id="packs-title" class="ts-heading-lg">{fr.game.packs}</h2>
           <ul class="list">
             {game.products.map((product) => {
-              const required = requirementFields(product);
               return (
                 <li class="pack">
                   <div class="packText">
                     <h3 class="ts-title-sm">{product.name}</h3>
                     {product.description ? <p class="ts-body-sm muted">{product.description}</p> : null}
-                    {required.length > 0 ? (
+                    {askedFields(product.requirements) !== fr.order.player ? (
                       <p class="ts-caption muted">
-                        {fr.game.requirements}&nbsp;: {required.map((field) => field.fieldName).join(', ')}
+                        {fr.game.requirements}&nbsp;: {askedFields(product.requirements)}
                       </p>
                     ) : null}
                   </div>
                   <div class="packBuy">
                     <Money amount={product.priceMga} />
+                    {product.inStock ? (
+                      <Button href={buyHref(product.id)} size="small" variant="secondary">
+                        {fr.buy.title} →
+                      </Button>
+                    ) : null}
                     <span class:list={['ts-caption', 'stock', !product.inStock && 'out']}>
                       {product.inStock ? (
                         <>

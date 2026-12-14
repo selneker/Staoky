@@ -86,3 +86,72 @@ export interface Customer {
 }
 
 export type Session = { authenticated: false } | { authenticated: true; subjectType: 'CUSTOMER'; customer: Customer };
+
+export interface PlayerCheck {
+  playerId: string;
+  playerName: string | null;
+  region?: string | null;
+  cached: boolean;
+  provider: string;
+}
+
+export interface PaymentSummary {
+  id: string;
+  reference: string;
+  status: 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'EXPIRED' | 'REFUNDED';
+  amountMga: number;
+  expiresAt: string;
+  confirmedAt?: string | null;
+}
+
+/** `instructions.steps` is English server copy: the front end writes its own from the structured fields. */
+export interface PaymentInstructions {
+  method: 'ORANGE_MONEY';
+  operator: 'ORANGE_MONEY';
+  number: string | null;
+  accountName: string;
+  amountMga: number;
+  reference: string;
+  expiresAt: string;
+  steps: string[];
+}
+
+export interface OrderSummary {
+  id: string;
+  orderNumber: string;
+  status: OrderStatus;
+  playerId: string;
+  playerName: string | null;
+  totalMga: number;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface CheckoutOrder extends OrderSummary {
+  gameId: string;
+  productId: string;
+  playerServer?: string | null;
+  requirements?: Record<string, string> | null;
+}
+
+export interface OrderDetail {
+  order: CheckoutOrder;
+  payment: (PaymentSummary & { reference: string }) | null;
+  instructions?: PaymentInstructions | null;
+  timeline: { type: string; status: string | null; message: string | null; at: string }[];
+}
+
+export interface CheckoutStart {
+  status: 'accepted';
+  // The remaining fields depend on the mail provider's debug mode; none is shown to the player.
+  [key: string]: unknown;
+}
+
+export type CheckoutComplete =
+  | { status: 'order_created'; order: OrderSummary; payment: PaymentSummary | null; instructions: PaymentInstructions | null; reused: boolean }
+  | { status: 'membership_required'; membership: { active: false; status: string | null } };
+
+export interface PaymentDetails {
+  orangeMoney: { number: string | null; name: string };
+  currency: 'MGA';
+}
