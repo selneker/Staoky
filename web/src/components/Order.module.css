@@ -1,0 +1,207 @@
+.page {
+  display: grid;
+  gap: var(--space-xl);
+  padding-block: var(--space-xl) var(--space-section);
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.number {
+  margin: 0;
+  color: var(--color-ink-muted);
+}
+
+.statement {
+  margin: 0;
+}
+
+.text {
+  margin: 0;
+  max-width: 48ch;
+  color: var(--color-ink-muted);
+}
+
+.rejected {
+  margin: 0;
+  color: var(--color-danger);
+}
+
+.body {
+  display: grid;
+  gap: var(--space-xl);
+  align-items: start;
+}
+
+/* The payment block is the one outlined surface on the page: it is what the player acts on. */
+.pay {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  padding: var(--space-lg);
+  border: 1px solid var(--color-ink);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface-card);
+}
+
+.amount {
+  margin: 0;
+  font-size: clamp(40px, calc(40px + 0.0381 * (100vw - 390px)), 64px);
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.to {
+  margin: var(--space-xs) 0 0;
+}
+
+.to strong {
+  font-weight: 600;
+}
+
+.expiry {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.expiry[data-late='true'] {
+  color: var(--color-danger);
+}
+
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.steps li {
+  color: var(--color-ink);
+}
+
+.steps strong {
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-ink-muted);
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+}
+
+.facts {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+}
+
+.facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--color-hairline);
+}
+
+.facts dt {
+  color: var(--color-ink-muted);
+}
+
+.facts dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-md);
+  padding-block: var(--space-sm);
+  border-top: 1px solid var(--color-hairline);
+}
+
+.timeline time,
+.eventNote {
+  color: var(--color-ink-muted);
+}
+
+.eventNote {
+  grid-column: 1 / -1;
+  margin: calc(-1 * var(--space-xs)) 0 0;
+}
+
+.cancel {
+  border-top: 1px solid var(--color-hairline);
+  padding-top: var(--space-lg);
+}
+
+.done {
+  margin: 0;
+  color: var(--color-ink-muted);
+}
+
+.dialog {
+  width: min(440px, calc(100vw - 2 * var(--space-md)));
+  padding: var(--space-xl);
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: var(--radius-xl);
+  background: var(--color-canvas);
+  color: var(--color-ink);
+}
+
+.dialog::backdrop {
+  background: rgb(20 20 19 / 0.45);
+}
+
+.dialogTitle {
+  margin: 0 0 var(--space-xs);
+}
+
+.dialogText {
+  margin: 0;
+  color: var(--color-ink-muted);
+}
+
+.dialogActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin-top: var(--space-xl);
+}
+
+@media (min-width: 900px) {
+  .body {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
+
+  .pay {
+    padding: var(--space-xl);
+  }
+}

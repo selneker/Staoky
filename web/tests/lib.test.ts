@@ -5,6 +5,7 @@ import { formatMga } from '../src/lib/format';
 import { fill, fr, packLabel } from '../src/lib/i18n/fr';
 import { api } from '../src/lib/api/client';
 import { matches } from '../src/components/GamesExplorer';
+import { askedFieldLabels, countdown, fieldErrors, fieldLabel, isPlayerId, payTarget } from '../src/lib/order';
 import type { GameSummary } from '../src/lib/api/types';
 
 const script = fileURLToPath(new URL('../scripts/build-tokens.mjs', import.meta.url));
@@ -90,5 +91,35 @@ describe('api', () => {
 describe('tokens', () => {
   it('src/styles/tokens.css is what DESIGN.md produces', () => {
     expect(() => execFileSync(process.execPath, [script, '--check'], { stdio: 'pipe' })).not.toThrow();
+  });
+});
+
+describe('order helpers', () => {
+  it('accepts the player IDs the API accepts and refuses the rest', () => {
+    expect(isPlayerId('123456789')).toBe(true);
+    expect(isPlayerId('player:123#4 @mg')).toBe(false);
+    expect(isPlayerId('a'.repeat(65))).toBe(false);
+    expect(isPlayerId('   ')).toBe(false);
+  });
+
+  it('dials the shop number when no USSD template is set, the code when one is', () => {
+    const input = { number: '037 75 198 33', amount: 2500, reference: 'ST-ABC123' };
+    expect(payTarget(null, input)).toBe('tel:0377519833');
+    expect(payTarget('#144*{number}*{amount}*{reference}#', input)).toBe(`tel:${encodeURIComponent('#144*0377519833*2500*ST-ABC123#')}`);
+    expect(payTarget(null, { ...input, number: null })).toBeNull();
+  });
+
+  it('counts down to zero and never below', () => {
+    expect(countdown(75_400)).toBe('01:16');
+    expect(countdown(-5_000)).toBe('00:00');
+    expect(countdown(Number.POSITIVE_INFINITY)).toBe('--:--');
+  });
+
+  it('maps validation details by field name and ignores anything else', () => {
+    expect(fieldErrors([{ path: 'requirements.server', message: 'Required' }, { path: 'code', message: 'Six digits' }, 'junk', 7])).toEqual({ server: 'Required', code: 'Six digits' });
+    expect(fieldErrors(undefined)).toEqual({});
+    expect(fieldLabel('server')).toBe('Serveur');
+    expect(fieldLabel('anything_else')).toBe('anything_else');
+    expect(askedFieldLabels([{ fieldName: 'player_id' }, { fieldName: 'server' }, 'junk'])).toBe('Identifiant, Serveur');
   });
 });

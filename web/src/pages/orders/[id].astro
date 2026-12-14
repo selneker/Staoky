@@ -1,0 +1,39 @@
+---
+import ShopLayout from '../../layouts/ShopLayout.astro';
+import { OrderTracker } from '../../components/OrderTracker';
+import { getGame, listGames } from '../../lib/api/catalogue';
+import { fr } from '../../lib/i18n/fr';
+
+const id = Astro.params.id ?? '';
+const isOrderId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
+if (!isOrderId) Astro.response.status = 404;
+
+// Orders carry `gameId` and `productId` only: the public catalogue gives their names and code.
+const gameNameById: Record<string, string> = {};
+const productNameById: Record<string, string> = {};
+const gameCodeById: Record<string, string> = {};
+const list = await listGames();
+const details = list.ok ? await Promise.all(list.data.games.map((summary) => getGame(summary.code))) : [];
+list.ok ? list.data.games.forEach((summary) => { gameNameById[summary.id] = summary.name; gameCodeById[summary.id] = summary.code; }) : null;
+for (const detail of details) {
+  if (!detail.ok) continue;
+  for (const product of detail.data.game.products) productNameById[product.id] = product.name;
+}
+---
+
+<ShopLayout title={fr.order.title.replace(' {number}', '')} description={fr.order.live}>
+  <div class="container">
+    {isOrderId ? (
+      <OrderTracker client:load orderId={id} gameNameById={gameNameById} productNameById={productNameById} gameCodeById={gameCodeById} />
+    ) : (
+      <p class="ts-heading-xl missing">{fr.order.notFound}</p>
+    )}
+  </div>
+</ShopLayout>
+
+<style>
+  .missing {
+    padding-block: var(--space-section);
+  }
+</style>
