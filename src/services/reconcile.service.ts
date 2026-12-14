@@ -3,7 +3,7 @@ import { webhookEvents } from '../db/schema';
 import { logger } from '../lib/logger';
 import type { ServiceContext } from './context';
 import { createSupplierClient } from '../integrations/s2u';
-import { syncCatalog } from './catalog.service';
+import { progressCatalogSync, syncCatalog } from './catalog.service';
 import { reconcileDeliveries, submitOrderDelivery } from './delivery.service';
 import { cleanupAuthArtifacts } from './auth.service';
 import { applyPaymentEffect, expireStalePayments, findPaymentsMissingEffect } from './payments.service';
@@ -20,6 +20,8 @@ export interface JobReport {
   webhooksPruned: number;
   authChallengesPruned: number;
   sessionsPruned: number;
+  /** Products written by a catalogue sweep the daily job started. */
+  catalogSynced: number;
 }
 
 /**
@@ -37,6 +39,7 @@ export async function runMaintenance(ctx: ServiceContext): Promise<JobReport> {
     webhooksPruned: 0,
     authChallengesPruned: 0,
     sessionsPruned: 0,
+    catalogSynced: 0,
   };
 
   await step('expire_payments', async () => {
@@ -77,6 +80,12 @@ export async function runMaintenance(ctx: ServiceContext): Promise<JobReport> {
     const removed = await cleanupAuthArtifacts(ctx);
     report.authChallengesPruned = removed.challenges;
     report.sessionsPruned = removed.sessions;
+  });
+
+  // A catalogue bigger than one Worker invocation is written across runs (see syncCatalog).
+  await step('catalog_sweep', async () => {
+    const progressed = await progressCatalogSync(ctx);
+    if (progressed) report.catalogSynced = progressed.products;
   });
 
   logger.info('cron.maintenance', report as unknown as Record<string, unknown>);

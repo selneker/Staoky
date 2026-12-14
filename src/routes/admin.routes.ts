@@ -582,7 +582,7 @@ routes.post('/catalog/sync', async (c) => {
     ...adminMeta(c, c.get('requestId')),
     actorId: admin.id,
     action: 'catalog.synced',
-    metadata: { games: result.games, products: result.products },
+    metadata: { games: result.games, products: result.products, remaining: result.remaining, done: result.done },
   });
   return c.json(result);
 });

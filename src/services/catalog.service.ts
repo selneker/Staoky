@@ -1,10 +1,11 @@
 import { and, asc, eq, notInArray, isNotNull, sql } from 'drizzle-orm';
 import { games, gameProducts } from '../db/schema';
 import { AppError } from '../lib/errors';
+import { numberOf, recordOf } from '../lib/http';
 import { priceWithMargin } from '../lib/money';
-import type { SupplierClient, SupplierRequirement } from '../integrations/s2u';
+import { createSupplierClient, type SupplierClient, type SupplierRequirement } from '../integrations/s2u';
 import type { ServiceContext } from './context';
-import { loadEffectiveConfig } from './settings.service';
+import { deleteSetting, getSetting, loadEffectiveConfig, saveSetting } from './settings.service';
 
 export interface GameSummary {
   id: string;
@@ -104,11 +105,51 @@ export function requirementsOf(value: unknown): SupplierRequirement[] {
 }
 
 /**
- * Pulls the supplier catalog into our tables. Games already linked by
- * `supplier_category_id` are updated, unknown ones are inserted with a stable
- * code. Sale prices are recomputed with the current FX rate and fixed margin.
+ * A Worker invocation may open 50 subrequests, and each category costs one of them
+ * for its requirements: a whole catalogue does not fit in a single run.
  */
-export async function syncCatalog(ctx: ServiceContext, client: SupplierClient) {
+const DEFAULT_BATCH = 30;
+
+export interface CatalogSyncReport {
+  games: number;
+  products: number;
+  /** Categories written in this run, and how many still wait for the next one. */
+  categories: number;
+  remaining: number;
+  done: boolean;
+  syncedAt: Date;
+}
+
+/** Categories still to write, in ascending order, at most `batchSize` of them. */
+export function nextBatch(categoryIds: number[], afterCategoryId: number, batchSize: number): number[] {
+  return [...new Set(categoryIds)]
+    .filter((id) => id > afterCategoryId)
+    .sort((a, b) => a - b)
+    .slice(0, Math.max(1, batchSize));
+}
+
+/** `app_settings.catalog_sync` marks the last category written; -1 starts a sweep. */
+function cursorAfter(value: unknown): number {
+  const after = numberOf(recordOf(value), 'afterCategoryId');
+  return after === undefined ? -1 : after;
+}
+
+/**
+ * Pulls the supplier catalog into our tables, one batch of categories at a time.
+ * Games already linked by `supplier_category_id` are updated, unknown ones are
+ * inserted with a stable code, and sale prices are recomputed with the current FX
+ * rate and fixed margin.
+ *
+ * The sweep walks the categories in ascending id order and `app_settings.catalog_sync`
+ * remembers where it stopped, so a catalogue bigger than one run finishes across the
+ * maintenance cron. Products and games are deactivated only on the closing run: a
+ * partial pass must not hide the categories it has not reached yet.
+ */
+export async function syncCatalog(
+  ctx: ServiceContext,
+  client: SupplierClient,
+  batchSize = DEFAULT_BATCH,
+): Promise<CatalogSyncReport> {
   const now = new Date();
   const catalog = await client.listCatalog();
   const effective = await loadEffectiveConfig(ctx.db, {
@@ -118,28 +159,15 @@ export async function syncCatalog(ctx: ServiceContext, client: SupplierClient) {
     orangeMoneyName: ctx.config.orangeMoney.name,
   });
 
-  const requirementsByCategory = new Map<number, unknown>();
-  for (const category of catalog.games) {
-    try {
-      requirementsByCategory.set(category.categoryId, await client.getRequirements(category.categoryId));
-    } catch {
-      requirementsByCategory.set(category.categoryId, null);
-    }
-  }
-
   const existingGames = await ctx.db.select().from(games);
   const gameIdByCategory = new Map<number, string>();
   for (const game of existingGames) {
     if (game.supplierCategoryId !== null) gameIdByCategory.set(game.supplierCategoryId, game.id);
   }
 
-  let productsTouched = 0;
-  const syncedGameIds: string[] = [];
-
+  // Every game first: a sweep that stops half way still shows a browsable catalogue.
   for (const category of catalog.games) {
-    const requirements = requirementsByCategory.get(category.categoryId) ?? null;
-    let gameId = gameIdByCategory.get(category.categoryId);
-
+    const gameId = gameIdByCategory.get(category.categoryId);
     if (gameId) {
       await ctx.db
         .update(games)
@@ -150,36 +178,52 @@ export async function syncCatalog(ctx: ServiceContext, client: SupplierClient) {
           updatedAt: now,
         })
         .where(eq(games.id, gameId));
-    } else {
-      const code = slugCode(category.name, category.categoryId);
-      const [inserted] = await ctx.db
-        .insert(games)
-        .values({
-          code,
-          name: category.name,
-          description: category.description ?? null,
-          regionNote: category.regionNote ?? null,
-          supplierCategoryId: category.categoryId,
-          sortOrder: category.categoryId,
-        })
-        .onConflictDoNothing({ target: games.code })
-        .returning({ id: games.id });
-
-      if (inserted) {
-        gameId = inserted.id;
-      } else {
-        const [found] = await ctx.db.select({ id: games.id }).from(games).where(eq(games.code, code)).limit(1);
-        if (!found) continue;
-        gameId = found.id;
-        await ctx.db.update(games).set({ supplierCategoryId: category.categoryId }).where(eq(games.id, gameId));
-      }
-      gameIdByCategory.set(category.categoryId, gameId);
+      continue;
     }
 
-    syncedGameIds.push(gameId);
-    const products = catalog.products.filter((product) => product.categoryId === category.categoryId);
+    const code = slugCode(category.name, category.categoryId);
+    const [inserted] = await ctx.db
+      .insert(games)
+      .values({
+        code,
+        name: category.name,
+        description: category.description ?? null,
+        regionNote: category.regionNote ?? null,
+        supplierCategoryId: category.categoryId,
+        sortOrder: category.categoryId,
+      })
+      .onConflictDoNothing({ target: games.code })
+      .returning({ id: games.id });
 
-    for (const product of products) {
+    if (inserted) {
+      gameIdByCategory.set(category.categoryId, inserted.id);
+      continue;
+    }
+    const [found] = await ctx.db.select({ id: games.id }).from(games).where(eq(games.code, code)).limit(1);
+    if (!found) continue;
+    gameIdByCategory.set(category.categoryId, found.id);
+    await ctx.db.update(games).set({ supplierCategoryId: category.categoryId }).where(eq(games.id, found.id));
+  }
+
+  const categoryIds = [...new Set(catalog.products.map((product) => product.categoryId))];
+  const after = cursorAfter(await getSetting(ctx.db, 'catalog_sync'));
+  const batch = nextBatch(categoryIds, after, batchSize);
+  const last = batch.at(-1) ?? after;
+  const remaining = categoryIds.filter((id) => id > last).length;
+
+  let productsTouched = 0;
+  for (const categoryId of batch) {
+    const gameId = gameIdByCategory.get(categoryId);
+    if (!gameId) continue; // a product whose category the catalogue did not list
+
+    let requirements: unknown = null;
+    try {
+      requirements = await client.getRequirements(categoryId);
+    } catch {
+      requirements = null; // documented as "no requirements yet", not as a failure
+    }
+
+    for (const product of catalog.products.filter((item) => item.categoryId === categoryId)) {
       const priceMga = priceWithMargin(product.price, effective.fxUsdMga, effective.topupMarginMga);
       await ctx.db
         .insert(gameProducts)
@@ -215,9 +259,23 @@ export async function syncCatalog(ctx: ServiceContext, client: SupplierClient) {
         });
       productsTouched += 1;
     }
+  }
 
-    // Products the supplier no longer lists stay visible in past orders but can't be bought.
-    const supplierProductIds = products.map((product) => String(product.itemId));
+  const done = remaining === 0;
+  const report = { games: gameIdByCategory.size, products: productsTouched, categories: batch.length, remaining, done, syncedAt: now };
+  if (!done) {
+    await saveSetting(ctx.db, 'catalog_sync', { afterCategoryId: last });
+    return report;
+  }
+
+  // Closing run: the supplier's list is complete, so whatever it dropped can be hidden.
+  // Products it no longer lists stay visible in past orders but can no longer be bought.
+  for (const category of catalog.games) {
+    const gameId = gameIdByCategory.get(category.categoryId);
+    if (!gameId) continue;
+    const supplierProductIds = catalog.products
+      .filter((item) => item.categoryId === category.categoryId)
+      .map((item) => String(item.itemId));
     if (supplierProductIds.length > 0) {
       await ctx.db
         .update(gameProducts)
@@ -228,14 +286,36 @@ export async function syncCatalog(ctx: ServiceContext, client: SupplierClient) {
     }
   }
 
+  const syncedGameIds = [...gameIdByCategory.values()];
   if (syncedGameIds.length > 0) {
     await ctx.db
       .update(games)
       .set({ isActive: false, updatedAt: now })
       .where(and(isNotNull(games.supplierCategoryId), notInArray(games.id, syncedGameIds)));
   }
+  await deleteSetting(ctx.db, 'catalog_sync');
 
-  return { games: syncedGameIds.length, products: productsTouched, syncedAt: now };
+  return report;
+}
+
+/** A sweep the daily job starts, or one started here when the catalogue has gone stale. */
+const SYNC_MAX_AGE_MS = 12 * 3_600_000;
+
+/**
+ * Continues a sweep, and starts one when no product has been synced for 12 hours: the
+ * maintenance cron then fills the catalogue without waiting for the daily job, and a
+ * sweep that stopped on a supplier outage finishes on its own.
+ */
+export async function progressCatalogSync(ctx: ServiceContext): Promise<CatalogSyncReport | null> {
+  const cursor = await getSetting(ctx.db, 'catalog_sync');
+  if (recordOf(cursor) === null && (await catalogueIsFresh(ctx))) return null;
+  return syncCatalog(ctx, createSupplierClient(ctx.config));
+}
+
+async function catalogueIsFresh(ctx: ServiceContext): Promise<boolean> {
+  const [row] = await ctx.db.select({ last: sql<Date | null>`max(${gameProducts.lastSyncedAt})` }).from(gameProducts);
+  const last = row?.last ? new Date(row.last).getTime() : 0;
+  return Date.now() - last < SYNC_MAX_AGE_MS;
 }
 
 function slugCode(name: string, categoryId: number): string {

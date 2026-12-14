@@ -31,37 +31,41 @@ export class Shop2TopupClient implements SupplierClient {
   ) {}
 
   async listCatalog(): Promise<{ games: SupplierGame[]; products: SupplierProduct[] }> {
+    // Two paginated passes. Asking for the subcategories of every category would cost
+    // one request each, and a Worker invocation may open only 50 subrequests.
     const categories = await this.listAll('/catalog/categories', 'categories');
-    const games: SupplierGame[] = [];
-    const products: SupplierProduct[] = [];
+    const items = await this.listAll('/catalog/subcategories', 'subcategories');
 
-    for (const raw of categories) {
+    const games = categories.flatMap((raw): SupplierGame[] => {
       const category = recordOf(raw);
       const categoryId = numberOf(category, 'id');
-      const categoryName = stringOf(category, 'name');
-      if (!category || categoryId === undefined || !categoryName) continue;
+      const name = stringOf(category, 'name');
+      if (categoryId === undefined || !name) return [];
+      return [
+        {
+          categoryId,
+          name,
+          description: stringOf(category, 'description'),
+          regionNote: stringOf(category, 'region_note'),
+        },
+      ];
+    });
 
-      games.push({
-        categoryId,
-        name: categoryName,
-        description: stringOf(category, 'description'),
-        regionNote: stringOf(category, 'region_note'),
-      });
-
-      const items = await this.listAll('/catalog/subcategories', 'subcategories', { categoryId: String(categoryId) });
-      for (const rawItem of items) {
-        const item = recordOf(rawItem);
-        if (!item) continue;
-        const itemId = numberOf(item, 'item_id', 'id');
-        const name = stringOf(item, 'name');
-        const price = decimalString(item.price);
-        const productType = stringOf(item, 'product_type') ?? 'topup';
-        // Voucher products deliver a code we cannot hand to the player.
-        if (!itemId || !name || !price || productType !== 'topup') continue;
-        products.push({
+    const products = items.flatMap((raw): SupplierProduct[] => {
+      const item = recordOf(raw);
+      const itemId = numberOf(item, 'item_id', 'id');
+      const categoryId = numberOf(item, 'category_id');
+      const name = stringOf(item, 'name');
+      const price = decimalString(item?.price);
+      const productType = stringOf(item, 'product_type') ?? 'topup';
+      // Voucher products deliver a code we cannot hand to the player.
+      if (!item || itemId === undefined || categoryId === undefined || !name || !price) return [];
+      if (productType !== 'topup') return [];
+      return [
+        {
           itemId,
           categoryId,
-          categoryName,
+          categoryName: stringOf(item, 'category_name') ?? '',
           name,
           description: stringOf(item, 'description'),
           price,
@@ -69,9 +73,10 @@ export class Shop2TopupClient implements SupplierClient {
           currency: stringOf(item, 'currency') ?? 'USD',
           inStock: item.in_stock !== false,
           productType,
-        });
-      }
-    }
+        },
+      ];
+    });
+
     return { games, products };
   }
 
