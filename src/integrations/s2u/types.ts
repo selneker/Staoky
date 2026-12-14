@@ -5,6 +5,9 @@ export interface SupplierGame {
   name: string;
   description?: string;
   regionNote?: string;
+  /** The supplier's parent category: the game the variant belongs to. */
+  bigCategoryId?: number;
+  bigCategoryName?: string;
 }
 
 export interface SupplierProduct {

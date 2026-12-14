@@ -1,8 +1,10 @@
 import { Hono } from 'hono';
 import { sql } from 'drizzle-orm';
+import { z } from 'zod';
 import { AppError } from '../lib/errors';
+import { parseQuery } from '../lib/validate';
 import type { AppBindings } from '../types';
-import { getGameByCode, listGames } from '../services/catalog.service';
+import { catalogueSections, getGameByCode, listGames } from '../services/catalog.service';
 import { listPlans } from '../services/subscriptions.service';
 import { loadEffectiveConfig } from '../services/settings.service';
 
@@ -41,6 +43,24 @@ routes.get('/plans', async (c) => {
   const plans = await listPlans({ db: c.get('db'), config: c.get('config') });
   c.header('Cache-Control', 'public, max-age=300, s-maxage=600');
   return c.json({ plans });
+});
+
+/** The shop's catalogue, sectioned by the supplier's parent category (the game family). */
+routes.get('/catalogue', async (c) => {
+  const query = parseQuery(
+    new URL(c.req.url),
+    z.object({
+      big: z.coerce.number().int().positive().optional(),
+      limit: z.coerce.number().int().min(1).max(60).default(8),
+      sort: z.enum(['name', 'popular']).default('name'),
+    }),
+  );
+  const sections = await catalogueSections(
+    { db: c.get('db'), config: c.get('config') },
+    { bigCategoryId: query.big, limitPerSection: query.limit, sort: query.sort },
+  );
+  c.header('Cache-Control', 'public, max-age=60, s-maxage=300');
+  return c.json({ sections });
 });
 
 /** What the frontend needs to build the payment screen (no secrets). */

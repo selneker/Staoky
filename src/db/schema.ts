@@ -200,12 +200,19 @@ export const games = pgTable(
     imageUrl: text('image_url'),
     regionNote: text('region_note'),
     supplierCategoryId: integer('supplier_category_id'),
+    /** The supplier's parent category: the game itself, with its variants as categories. */
+    bigCategoryId: integer('big_category_id'),
+    bigCategoryName: text('big_category_name'),
     isActive: boolean('is_active').notNull().default(true),
     sortOrder: integer('sort_order').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex('games_code_key').on(t.code), index('games_active_idx').on(t.isActive, t.sortOrder)],
+  (t) => [
+    uniqueIndex('games_code_key').on(t.code),
+    index('games_active_idx').on(t.isActive, t.sortOrder),
+    index('games_big_category_idx').on(t.bigCategoryId),
+  ],
 );
 
 export const gameProducts = pgTable(

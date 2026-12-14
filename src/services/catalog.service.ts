@@ -1,4 +1,4 @@
-import { and, asc, eq, notInArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, notInArray, isNotNull, sql } from 'drizzle-orm';
 import { games, gameProducts } from '../db/schema';
 import { AppError } from '../lib/errors';
 import { numberOf, recordOf } from '../lib/http';
@@ -37,6 +37,79 @@ export async function listGames(ctx: ServiceContext): Promise<GameSummary[]> {
     .orderBy(asc(games.sortOrder), asc(games.name));
 }
 
+export interface CatalogueGame extends GameSummary {
+  bigCategoryId: number | null;
+  bigCategoryName: string | null;
+}
+
+export interface CatalogueSection {
+  bigCategoryId: number | null;
+  bigCategoryName: string | null;
+  /** Every game of the section, even when `games` is capped. */
+  gameCount: number;
+  games: CatalogueGame[];
+}
+
+/** One section per parent category, games capped: what the shop shows before "Voir plus". */
+export function groupSections(rows: CatalogueGame[], limitPerSection: number): CatalogueSection[] {
+  const sections = new Map<number | null, CatalogueSection>();
+  for (const row of rows) {
+    const section =
+      sections.get(row.bigCategoryId) ??
+      ({ bigCategoryId: row.bigCategoryId, bigCategoryName: row.bigCategoryName, gameCount: 0, games: [] } satisfies CatalogueSection);
+    section.gameCount += 1;
+    if (section.games.length < limitPerSection) section.games.push(row);
+    sections.set(row.bigCategoryId, section);
+  }
+  return [...sections.values()];
+}
+
+/**
+ * The catalogue sectioned by parent category, or the games of one section only.
+ * `popular` orders by pack count — a proxy until orders say otherwise.
+ */
+export async function catalogueSections(
+  ctx: ServiceContext,
+  options: { bigCategoryId?: number; limitPerSection: number; sort?: 'name' | 'popular' },
+): Promise<CatalogueSection[]> {
+  const rows = await ctx.db
+    .select({
+      id: games.id,
+      code: games.code,
+      name: games.name,
+      description: games.description,
+      imageUrl: games.imageUrl,
+      regionNote: games.regionNote,
+      bigCategoryId: games.bigCategoryId,
+      bigCategoryName: games.bigCategoryName,
+      productCount: sql<number>`count(${gameProducts.id})::int`,
+      minPriceMga: sql<number | null>`min(${gameProducts.priceMga})::int`,
+    })
+    .from(games)
+    .leftJoin(gameProducts, and(eq(gameProducts.gameId, games.id), eq(gameProducts.isActive, true)))
+    .where(
+      options.bigCategoryId === undefined
+        ? eq(games.isActive, true)
+        : and(eq(games.isActive, true), eq(games.bigCategoryId, options.bigCategoryId)),
+    )
+    .groupBy(
+      games.id,
+      games.code,
+      games.name,
+      games.description,
+      games.imageUrl,
+      games.regionNote,
+      games.bigCategoryId,
+      games.bigCategoryName,
+    )
+    .orderBy(options.sort === 'popular' ? desc(sql`count(${gameProducts.id})`) : asc(games.name));
+
+  const sections = groupSections(rows, options.limitPerSection);
+  return options.sort === 'popular'
+    ? sections.sort((a, b) => b.gameCount - a.gameCount)
+    : sections.sort((a, b) => (a.bigCategoryName ?? '').localeCompare(b.bigCategoryName ?? ''));
+}
+
 export async function getGameByCode(ctx: ServiceContext, code: string) {
   const [game] = await ctx.db
     .select()
@@ -59,6 +132,16 @@ export async function getGameByCode(ctx: ServiceContext, code: string) {
     .where(and(eq(gameProducts.gameId, game.id), eq(gameProducts.isActive, true)))
     .orderBy(asc(gameProducts.sortOrder), asc(gameProducts.priceMga));
 
+  // The sibling categories of the same game: the country or the server the player picks.
+  const variants =
+    game.bigCategoryId === null
+      ? []
+      : await ctx.db
+          .select({ code: games.code, name: games.name, regionNote: games.regionNote })
+          .from(games)
+          .where(and(eq(games.bigCategoryId, game.bigCategoryId), eq(games.isActive, true)))
+          .orderBy(asc(games.name));
+
   return {
     id: game.id,
     code: game.code,
@@ -66,7 +149,10 @@ export async function getGameByCode(ctx: ServiceContext, code: string) {
     description: game.description,
     imageUrl: game.imageUrl,
     regionNote: game.regionNote,
+    bigCategoryId: game.bigCategoryId,
+    bigCategoryName: game.bigCategoryName,
     products,
+    variants,
   };
 }
 
@@ -188,6 +274,8 @@ export async function syncCatalog(
           description: category.description ?? null,
           regionNote: category.regionNote ?? null,
           supplierCategoryId: category.categoryId,
+          bigCategoryId: category.bigCategoryId ?? null,
+          bigCategoryName: category.bigCategoryName ?? null,
           sortOrder: category.categoryId,
         })),
       )
@@ -198,6 +286,8 @@ export async function syncCatalog(
           description: sql`excluded.description`,
           regionNote: sql`excluded.region_note`,
           supplierCategoryId: sql`excluded.supplier_category_id`,
+          bigCategoryId: sql`excluded.big_category_id`,
+          bigCategoryName: sql`excluded.big_category_name`,
           updatedAt: now,
         },
       });

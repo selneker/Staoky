@@ -47,6 +47,8 @@ export class Shop2TopupClient implements SupplierClient {
           name,
           description: stringOf(category, 'description'),
           regionNote: stringOf(category, 'region_note'),
+          bigCategoryId: numberOf(category, 'big_category_id'),
+          bigCategoryName: stringOf(category, 'big_category_name'),
         },
       ];
     });
