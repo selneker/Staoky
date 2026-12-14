@@ -1,0 +1,10 @@
+node_modules
+.next
+out
+*.log
+.env*.local
+next-env.d.ts
+components/icons/*-icon.tsx
+components/icons/index.tsx
+components/icons/types.ts
+tsconfig.tsbuildinfo
