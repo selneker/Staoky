@@ -206,6 +206,25 @@ the market where Orange Money MGA actually trades.
   rate immediately (the next sync replaces it), and `GET /v1/admin/settings` shows
   the rate currently in effect.
 
+### Catalogue sweep
+
+`POST /v1/admin/catalog/sync` fetches the whole catalogue from Shop2Topup and writes
+it in **batches of 15 categories**, remembering the last one written in
+`app_settings.catalog_sync`. The maintenance cron continues the sweep every five
+minutes, so a catalogue of a few hundred games lands in about an hour without anyone
+watching; products and games are deactivated only on the closing run, so a partial
+sweep never hides what it has not reached yet. The maintenance cron also starts a
+sweep by itself when no product has been synced for 12 hours.
+
+Why batches: a Worker invocation may open **50 subrequests**, and over the Neon HTTP
+driver every database call is one of them — a per-row insert for a 300-game catalogue
+would spend the whole budget on the games alone. The traversal is therefore two
+paginated passes over `/catalog/categories` and `/catalog/subcategories` (their
+`categoryId` filter is optional), the games go in one statement and the products of a
+batch in another. Watch it with `GET /v1/admin/settings`, the `catalog_sync` row, or
+the `cron.maintenance` log line, whose `catalogSynced` counts the products written.
+
+
 
 ## 5. Cloudflare WAF and rate limiting
 

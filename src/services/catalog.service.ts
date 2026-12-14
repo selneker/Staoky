@@ -105,10 +105,11 @@ export function requirementsOf(value: unknown): SupplierRequirement[] {
 }
 
 /**
- * A Worker invocation may open 50 subrequests, and each category costs one of them
- * for its requirements: a whole catalogue does not fit in a single run.
+ * A Worker invocation may open 50 subrequests, and every database call, every
+ * catalogue page and every category's requirements costs one of them: a batch of 15
+ * categories spends ~20 of the budget, which leaves room for the pages themselves.
  */
-const DEFAULT_BATCH = 30;
+const DEFAULT_BATCH = 15;
 
 export interface CatalogSyncReport {
   games: number;
@@ -159,50 +160,52 @@ export async function syncCatalog(
     orangeMoneyName: ctx.config.orangeMoney.name,
   });
 
-  const existingGames = await ctx.db.select().from(games);
-  const gameIdByCategory = new Map<number, string>();
-  for (const game of existingGames) {
-    if (game.supplierCategoryId !== null) gameIdByCategory.set(game.supplierCategoryId, game.id);
+  /*
+   * Every database call is an HTTP request, and a Worker invocation may open 50 of
+   * them, so the games go in one statement and the products of a batch in another:
+   * one row per statement would spend the budget on the twenty-fifth game.
+   */
+  const existing = await ctx.db
+    .select({ id: games.id, code: games.code, supplierCategoryId: games.supplierCategoryId })
+    .from(games);
+  const codeByCategory = new Map(catalog.games.map((category) => [category.categoryId, slugCode(category.name, category.categoryId)]));
+
+  // A renamed category keeps its row and its orders: only its code moves.
+  for (const game of existing) {
+    if (game.supplierCategoryId === null) continue;
+    const code = codeByCategory.get(game.supplierCategoryId);
+    if (code === undefined || code === game.code) continue;
+    await ctx.db.update(games).set({ code, updatedAt: now }).where(eq(games.id, game.id));
   }
 
-  // Every game first: a sweep that stops half way still shows a browsable catalogue.
-  for (const category of catalog.games) {
-    const gameId = gameIdByCategory.get(category.categoryId);
-    if (gameId) {
-      await ctx.db
-        .update(games)
-        .set({
+  if (catalog.games.length > 0) {
+    await ctx.db
+      .insert(games)
+      .values(
+        catalog.games.map((category) => ({
+          code: slugCode(category.name, category.categoryId),
           name: category.name,
           description: category.description ?? null,
           regionNote: category.regionNote ?? null,
+          supplierCategoryId: category.categoryId,
+          sortOrder: category.categoryId,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: games.code,
+        set: {
+          name: sql`excluded.name`,
+          description: sql`excluded.description`,
+          regionNote: sql`excluded.region_note`,
+          supplierCategoryId: sql`excluded.supplier_category_id`,
           updatedAt: now,
-        })
-        .where(eq(games.id, gameId));
-      continue;
-    }
+        },
+      });
+  }
 
-    const code = slugCode(category.name, category.categoryId);
-    const [inserted] = await ctx.db
-      .insert(games)
-      .values({
-        code,
-        name: category.name,
-        description: category.description ?? null,
-        regionNote: category.regionNote ?? null,
-        supplierCategoryId: category.categoryId,
-        sortOrder: category.categoryId,
-      })
-      .onConflictDoNothing({ target: games.code })
-      .returning({ id: games.id });
-
-    if (inserted) {
-      gameIdByCategory.set(category.categoryId, inserted.id);
-      continue;
-    }
-    const [found] = await ctx.db.select({ id: games.id }).from(games).where(eq(games.code, code)).limit(1);
-    if (!found) continue;
-    gameIdByCategory.set(category.categoryId, found.id);
-    await ctx.db.update(games).set({ supplierCategoryId: category.categoryId }).where(eq(games.id, found.id));
+  const gameIdByCategory = new Map<number, string>();
+  for (const game of await ctx.db.select({ id: games.id, supplierCategoryId: games.supplierCategoryId }).from(games)) {
+    if (game.supplierCategoryId !== null) gameIdByCategory.set(game.supplierCategoryId, game.id);
   }
 
   const categoryIds = [...new Set(catalog.products.map((product) => product.categoryId))];
@@ -211,7 +214,7 @@ export async function syncCatalog(
   const last = batch.at(-1) ?? after;
   const remaining = categoryIds.filter((id) => id > last).length;
 
-  let productsTouched = 0;
+  const values: (typeof gameProducts.$inferInsert)[] = [];
   for (const categoryId of batch) {
     const gameId = gameIdByCategory.get(categoryId);
     if (!gameId) continue; // a product whose category the catalogue did not list
@@ -224,42 +227,45 @@ export async function syncCatalog(
     }
 
     for (const product of catalog.products.filter((item) => item.categoryId === categoryId)) {
-      const priceMga = priceWithMargin(product.price, effective.fxUsdMga, effective.topupMarginMga);
-      await ctx.db
-        .insert(gameProducts)
-        .values({
-          gameId,
-          supplierProductId: String(product.itemId),
-          name: product.name,
-          description: product.description ?? null,
-          priceMga,
-          costUsd: product.price,
-          costCurrency: product.currency,
-          marginMga: effective.topupMarginMga,
-          isActive: true,
-          inStock: product.inStock,
-          requirements,
-          lastSyncedAt: now,
-        })
-        .onConflictDoUpdate({
-          target: [gameProducts.gameId, gameProducts.supplierProductId],
-          set: {
-            name: product.name,
-            description: product.description ?? null,
-            priceMga,
-            costUsd: product.price,
-            costCurrency: product.currency,
-            marginMga: effective.topupMarginMga,
-            inStock: product.inStock,
-            requirements,
-            lastSyncedAt: now,
-            updatedAt: now,
-            isActive: true,
-          },
-        });
-      productsTouched += 1;
+      values.push({
+        gameId,
+        supplierProductId: String(product.itemId),
+        name: product.name,
+        description: product.description ?? null,
+        priceMga: priceWithMargin(product.price, effective.fxUsdMga, effective.topupMarginMga),
+        costUsd: product.price,
+        costCurrency: product.currency,
+        marginMga: effective.topupMarginMga,
+        isActive: true,
+        inStock: product.inStock,
+        requirements,
+        lastSyncedAt: now,
+      });
     }
   }
+
+  if (values.length > 0) {
+    await ctx.db
+      .insert(gameProducts)
+      .values(values)
+      .onConflictDoUpdate({
+        target: [gameProducts.gameId, gameProducts.supplierProductId],
+        set: {
+          name: sql`excluded.name`,
+          description: sql`excluded.description`,
+          priceMga: sql`excluded.price_mga`,
+          costUsd: sql`excluded.cost_usd`,
+          costCurrency: sql`excluded.cost_currency`,
+          marginMga: sql`excluded.margin_mga`,
+          inStock: sql`excluded.in_stock`,
+          requirements: sql`excluded.requirements`,
+          lastSyncedAt: now,
+          updatedAt: now,
+          isActive: true,
+        },
+      });
+  }
+  const productsTouched = values.length;
 
   const done = remaining === 0;
   const report = { games: gameIdByCategory.size, products: productsTouched, categories: batch.length, remaining, done, syncedAt: now };
