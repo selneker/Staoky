@@ -70,29 +70,25 @@ measured ones**.
 
 ## Navigation
 
-The header nav is the uiarc **liquid tab bar** (`components/LiquidTabBar.tsx`),
-rebuilt from its documented behaviour and API because the source is Pro-only:
+The header is three separate things, with no overlap between them: the brand on
+the left, the **bottom bar** in the middle, the account action on the right.
 
-- a lens that slides and resizes to the selected tab as one shape (shared layout
-  animation), with no stretch, and leans 5 px toward a hovered tab;
-- the selected tab is redrawn inside the lens in inverse colour, so its icon
-  fills in and only one label is ever visible;
-- labels open on the selected tab only (`labels="active"`), measured by the grid
-  itself; drag the lens sideways or throw it and it lands on the nearest tab, a
-  flick always moves at least one;
-- `tablist` / `tab` roles, `aria-selected`, `aria-controls`, roving tabindex,
-  ArrowLeft/Right, Home/End, and reduced motion that jumps without travel;
-- the lens reads `dragDx + lean` on top of the layout animation, so drag and lean
-  never fight the slide.
+- **Middle** — the designbookmark *bottom bar* (`components/BottomBar.tsx`),
+  rebuilt in React with its springs: the label width opens and closes at
+  300/26, the icon squashes to 0.72 and pops back at 520/14, and the highlight
+  follows the selected tab's live box at 340/28. Tabs: Accueil, Jeux, Suivi, FAQ.
+  Arrow keys, Home/End and a roving tabindex are added on top of the demo.
+- **Left** — the Staoky mark, linking home.
+- **Right** — the theme toggle and the account action. No account yet, so it
+  reads **Se connecter** and points at `/sign-in`; once a session exists it should
+  switch to the account entry.
+- **Subscriptions are not in the bar.** `/plans` is reached from the account
+  (`Gérer la formule`), so the same destinations are never listed twice.
 
-Tabs drive routes (`onValueChange` → `router.push`). They are buttons, not links,
-so middle-click and open-in-new-tab do not apply — a deliberate trade for using a
-tab component as navigation. `liquidTabId` and `liquidPanelId` are exported for
-the documented panel wiring when the bar is used for in-page sections.
-
-Responsive: under 700 px the account pill and the account slot go, under 420 px
-the brand and the labels go, under 360 px slots drop to 36 px, so six tabs plus
-the theme toggle fit a 320 px phone without touching.
+Responsive: under 700 px the account action becomes an icon button, under 520 px
+the brand goes, under 480 px the bar drops labels (icons only, 38 px slots) and
+under 360 px the theme toggle goes. Measured at 320, 390, 480, 520, 700, 900 and
+1024 with no overlap between the bar, the brand and the utilities.
 
 ## Commands
 

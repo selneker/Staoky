@@ -2,17 +2,15 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LiquidTabBar } from './LiquidTabBar';
+import { BottomBar } from './BottomBar';
 import { Mark } from './Mark';
-import { Clock, Gamepad, Help, Home, Moon, User, Wallet } from './icons';
+import { Clock, Gamepad, Help, Home, Moon, User } from './icons';
 
 const NAV = [
-  { value: 'accueil', label: 'Accueil', href: '/', icon: <Home size={18} /> },
-  { value: 'jeux', label: 'Jeux', href: '/games', icon: <Gamepad size={18} /> },
-  { value: 'abonnements', label: 'Abonnements', href: '/plans', icon: <Wallet size={18} /> },
-  { value: 'suivi', label: 'Suivi', href: '/orders/ST-4821', icon: <Clock size={18} /> },
-  { value: 'compte', label: 'Compte', href: '/account', icon: <User size={18} /> },
-  { value: 'faq', label: 'FAQ', href: '/#faq', icon: <Help size={18} /> },
+  { value: 'accueil', label: 'Accueil', href: '/', icon: <Home size={22} /> },
+  { value: 'jeux', label: 'Jeux', href: '/games', icon: <Gamepad size={22} /> },
+  { value: 'suivi', label: 'Suivi', href: '/orders/ST-4821', icon: <Clock size={22} /> },
+  { value: 'faq', label: 'FAQ', href: '/#faq', icon: <Help size={22} /> },
 ];
 
 function currentTab(pathname: string) {
@@ -46,27 +44,26 @@ export function Header() {
           <Link className="header-brand" href="/" aria-label="Staoky, accueil">
             <Mark size={28} />
           </Link>
-          <LiquidTabBar
-            id="staoky-nav"
-            label="Navigation"
-            tabs={NAV}
-            value={currentTab(pathname)}
-            onValueChange={(next) => {
-              const target = NAV.find((item) => item.value === next);
-              if (target) router.push(target.href);
-            }}
-          />
         </div>
+
+        <BottomBar
+          items={NAV}
+          value={currentTab(pathname)}
+          label="Navigation"
+          onValueChange={(next) => {
+            const target = NAV.find((item) => item.value === next);
+            if (target) router.push(target.href);
+          }}
+        />
 
         <div className="header-utilities">
           <button className="header-theme" type="button" onClick={toggleTheme} aria-label="Changer de thème">
             <Moon size={18} />
           </button>
-          <div className="header-account">
-            <Link className="primary-pill header-join-only" href="/sign-in">
-              <span>Mon compte</span>
-            </Link>
-          </div>
+          <Link className="primary-pill header-account-link" href="/sign-in">
+            <span className="header-account-label">Se connecter</span>
+            <User size={18} className="header-account-icon" />
+          </Link>
         </div>
       </header>
     </div>

@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+
 import { useState } from 'react';
 import { Check } from './icons';
 
@@ -42,6 +44,9 @@ export function SignInForm() {
           Dans cette démonstration, la connexion s’arrête ici : aucun SMS n’est envoyé et le numéro
           n’est pas conservé.
         </p>
+        <Link className="primary-pill form-done-link" href="/account">
+          <span>Ouvrir mon compte</span>
+        </Link>
       </div>
     );
   }

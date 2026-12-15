@@ -20,6 +20,9 @@ export const metadata: Metadata = {
     'Diamants, UC, CP et gemmes livrés sur votre identifiant de jeu. Prix en ariary, paiement Orange Money, MVola et Airtel Money.',
   applicationName: 'Staoky',
   metadataBase: new URL('https://staoky.mg'),
+  icons: {
+    icon: { url: '/folder-plus-icon-dark-animated.gif', type: 'image/gif' },
+  },
   openGraph: {
     title: 'Staoky — Rechargez vos jeux en quelques secondes',
     description:

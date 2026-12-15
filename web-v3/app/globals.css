@@ -308,7 +308,6 @@ svg {
 .header-left {
   display: flex;
   align-items: center;
-  flex: 1;
   min-width: 0;
   height: 52px;
 }
@@ -330,145 +329,85 @@ svg {
   background: var(--section-surface);
 }
 
-/* --------------------------- liquid tab bar ----------------------- */
-/* Lens selection over the tabs: the selected tab is redrawn inside the lens in
-   inverse colour while the lens slides and resizes as one shape. */
+/* ----------------------------- bottom bar ------------------------- */
+/* designbookmark bottom bar, at the top: the picked tab opens to show its name
+   while the old one closes, the highlight follows its live box, and the icon
+   squashes then pops. Springs: label 300/26, icon 520/14, highlight 340/28. */
 
-.ltb {
-  position: relative;
+.bb {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
   display: inline-flex;
-  flex: none;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   padding: 4px;
-  max-width: 100%;
-  touch-action: pan-y;
+  border-radius: 999px;
+  background: var(--section-surface);
   isolation: isolate;
+  touch-action: pan-y;
 }
 
-.ltb-tab {
+.bb-item {
   position: relative;
-  display: inline-flex;
-  flex: none;
+  z-index: 1;
+  display: flex;
   align-items: center;
-  justify-content: center;
   height: 44px;
-  padding: 0;
+  padding: 0 13px;
   border-radius: 999px;
   color: var(--secondary);
+  font: inherit;
+  overflow: hidden;
+  transition: color 0.25s;
+  touch-action: pan-y;
+}
+
+.bb-item[aria-selected='true'] {
+  color: var(--ink);
+}
+
+.bb-icon {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  will-change: transform;
+}
+
+.bb-name {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  width: 0;
+  opacity: 0;
   font-size: 14px;
   font-weight: 500;
   line-height: 20px;
-  white-space: nowrap;
-  touch-action: pan-y;
-  transition: color 0.2s;
 }
 
-.ltb-tab[aria-selected='true'] {
-  color: var(--ink);
-}
-
-.ltb-content {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  transition: opacity 0.12s;
-}
-
-.ltb-tab[aria-selected='true'] .ltb-content {
-  opacity: 0;
-}
-
-.ltb-icon {
-  display: grid;
-  place-items: center;
-  width: 44px;
+.bb-hl {
+  position: absolute;
+  left: 0;
+  top: 4px;
   height: 44px;
-  flex: none;
-}
-
-.ltb-label {
-  max-width: 0;
-  padding-right: 0;
-  overflow: hidden;
-  opacity: 0;
-  transition: max-width 0.34s var(--ease), padding-right 0.34s var(--ease), opacity 0.16s;
-}
-
-.ltb-tab[aria-selected='true'] .ltb-label {
-  max-width: 150px;
-  padding-right: 12px;
-  opacity: 1;
-}
-
-.ltb-badge {
-  display: grid;
-  place-items: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
   border-radius: 999px;
-  background: var(--brand-blue);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
-}
-
-.ltb-lens {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  display: block;
-  border-radius: 999px;
-  background: var(--ink);
-  overflow: hidden;
-}
-
-.ltb-lens-copy {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--canvas);
-}
-
-.ltb-lens-copy .ltb-icon {
-  color: var(--canvas);
-}
-
-.ltb-lens-copy .ltb-label {
-  max-width: 150px;
-  padding-right: 12px;
-  opacity: 1;
-  color: var(--canvas);
-  animation: ltb-label-in 0.24s var(--ease) 0.14s both;
-}
-
-.ltb-lens-copy .ltb-badge {
   background: var(--canvas);
-  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(10, 10, 12, 0.08);
+  will-change: transform, width;
 }
 
-@keyframes ltb-label-in {
-  from {
-    opacity: 0;
-    transform: translateY(2px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+:root[data-theme='dark'] .bb-hl {
+  background: color-mix(in srgb, var(--ink) 9%, var(--section-surface));
+  box-shadow: none;
 }
 
 .header-utilities {
-  justify-self: end;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 6px;
 }
 
 .header-theme {
@@ -485,58 +424,69 @@ svg {
   background: var(--section-surface);
 }
 
-.header-account {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-left: 4px;
-}
-
-.header-join-only {
+.header-account-link {
   --cta-h: 36px;
   --cta-icon: 13px;
+  margin-left: 2px;
+}
+
+.header-account-icon {
+  display: none;
 }
 
 @media (max-width: 700px) {
-  .header-account {
+  .header-account-label {
     display: none;
   }
 
-  .ltb {
-    gap: 0;
+  .header-account-icon {
+    display: block;
   }
 
-  .ltb-icon,
-  .ltb-tab {
-    width: 40px;
+  .header-account-link {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 50%;
+    justify-content: center;
+    overflow: visible;
+  }
+
+  .header-account-link::after {
+    display: none;
   }
 }
 
-@media (max-width: 420px) {
+@media (max-width: 520px) {
   .header-brand {
     display: none;
   }
+}
 
-  .ltb-icon,
-  .ltb-tab {
-    width: 38px;
+@media (max-width: 480px) {
+  .bb {
+    gap: 0;
   }
 
-  .ltb-tab[aria-selected='true'] .ltb-label {
-    max-width: 0;
-    padding-right: 0;
-    opacity: 0;
-  }
-
-  .ltb-lens-copy .ltb-label {
+  .bb-name {
     display: none;
   }
 
-  .ltb-content,
-  .ltb-lens-copy {
-    gap: 0;
+  .bb-item {
+    padding: 0 8px;
   }
 }
+
+@media (max-width: 360px) {
+  .header-theme {
+    display: none;
+  }
+
+  .site-header {
+    gap: 10px;
+  }
+}
+
 
 
 /* ------------------------------ page shell ------------------------ */
@@ -2462,112 +2412,7 @@ svg {
 .moth-mark {
   display: block;
   flex: none;
-  color: inherit;
-  overflow: visible;
-}
-
-.moth-mark-folder,
-.moth-mark-plus {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation-duration: 4s;
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
-}
-
-.moth-mark-folder {
-  animation-name: moth-mark-folder;
-}
-
-.moth-mark-plus {
-  animation-name: moth-mark-plus;
-}
-
-@keyframes moth-mark-folder {
-  0%,
-  22%,
-  100% {
-    transform: translateY(0) scale(1);
-  }
-  2.1% {
-    transform: translateY(-0.1px) scale(1);
-  }
-  4.2% {
-    transform: translateY(-0.75px) scale(1.013);
-  }
-  7.3% {
-    transform: translateY(-1.55px) scale(1.027);
-  }
-  9.4% {
-    transform: translateY(-1.25px) scale(1.022);
-  }
-  11.5% {
-    transform: translateY(-0.05px) scale(0.996);
-  }
-  13.6% {
-    transform: translateY(0.6px) scale(0.978);
-  }
-  15.7% {
-    transform: translateY(0.6px) scale(0.978);
-  }
-  17.8% {
-    transform: translateY(0.35px) scale(0.982);
-  }
-  20% {
-    transform: translateY(0.18px) scale(0.99);
-  }
-}
-
-@keyframes moth-mark-plus {
-  0% {
-    transform: rotate(0deg) scale(1);
-  }
-  2.1% {
-    transform: rotate(-3deg) scale(0.98);
-  }
-  4.2% {
-    transform: rotate(-10.8deg) scale(0.92);
-  }
-  6.3% {
-    transform: rotate(-18.9deg) scale(0.853);
-  }
-  7.33% {
-    transform: rotate(-19.9deg) scale(0.847);
-  }
-  9.43% {
-    transform: rotate(0deg) scale(0.942);
-  }
-  10.48% {
-    transform: rotate(48deg) scale(0.912);
-  }
-  11.52% {
-    transform: rotate(77deg) scale(1.168);
-  }
-  12.57% {
-    transform: rotate(93deg) scale(1.236);
-  }
-  14.67% {
-    transform: rotate(105deg) scale(1.25);
-  }
-  16.76% {
-    transform: rotate(102.7deg) scale(1.216);
-  }
-  17.81% {
-    transform: rotate(98.7deg) scale(1.154);
-  }
-  18.86% {
-    transform: rotate(95.2deg) scale(1.092);
-  }
-  19.9% {
-    transform: rotate(92.8deg) scale(1.051);
-  }
-  20.95% {
-    transform: rotate(90.3deg) scale(1.003);
-  }
-  22%,
-  100% {
-    transform: rotate(90deg) scale(1);
-  }
+  object-fit: contain;
 }
 
 /* ------------------------------ footer ---------------------------- */
@@ -2981,6 +2826,11 @@ svg {
   margin-top: 4px;
 }
 
+.form-done-link {
+  --cta-h: 44px;
+  margin-top: 18px;
+}
+
 .form-note {
   margin-top: 4px;
   color: var(--muted);
@@ -3105,17 +2955,6 @@ svg {
 }
 
 
-
-@media (max-width: 360px) {
-  .site-header {
-    gap: 12px;
-  }
-
-  .ltb-icon,
-  .ltb-tab {
-    width: 36px;
-  }
-}
 
 @media (max-width: 900px) {
   .sm-library-grid {
@@ -3281,9 +3120,7 @@ svg {
     scroll-behavior: auto !important;
   }
 
-  .sm-logo-track,
-  .moth-mark-folder,
-  .moth-mark-plus {
+  .sm-logo-track {
     animation: none !important;
   }
 
