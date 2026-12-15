@@ -44,6 +44,18 @@ arrow file swaps with the theme because the badge is canvas-coloured. Size comes
 from `--cta-h`, so the header pill is 36 px and the hero CTA 48 px from the same
 rules.
 
+## Hero strip
+
+The eight games loop in a CSS-keyframe marquee (two copies of the list, one
+`aria-hidden` with `tabIndex={-1}`, a mask fading both edges). The pause button
+carries `aria-pressed` and a polite live region announces the state; the row also
+holds still while something inside it has keyboard focus. Under
+`prefers-reduced-motion` the loop stops, the duplicate is dropped and the marks
+wrap as a static two-row list. The proof row uses four portrait photos in
+`public/avatars/` and five orange stars, on the same figure basis as the rest of
+the mock catalogue — **the 4,9/5 and 1 200 recharges are sample figures, not
+measured ones**.
+
 ## Navigation
 
 The header is the **Dynamic Menu** component from
