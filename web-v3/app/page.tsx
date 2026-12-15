@@ -17,11 +17,6 @@ export default function HomePage() {
       <Hero />
 
       <section className="mcp-section" id="comment">
-        <SectionHeading
-          tag="Livraison"
-          title="Ce qui change avec Staoky."
-          description="Trois façons de recharger un compte de jeu. Une seule affiche le prix en ariary avant de payer."
-        />
         <ComparisonTable />
       </section>
 

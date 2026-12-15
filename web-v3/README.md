@@ -44,6 +44,18 @@ arrow file swaps with the theme because the badge is canvas-coloured. Size comes
 from `--cta-h`, so the header pill is 36 px and the hero CTA 48 px from the same
 rules.
 
+## Comparison table
+
+The home comparison follows the uiarc `comparison-table` block: ARIA table roles
+over a CSS grid, a frosted header pinned at 80 px (the site header height), a
+tinted band behind the Staoky column, four grouped sections, check / partial /
+dash marks with hidden text equivalents and a legend, a "Seulement les
+différences" switch that filters with a polite live region, and a CTA in the
+column's foot. Below 640 px of block width it stacks to Staoky plus one
+competitor, chosen from a picker, and moves the CTA below the table. Competitor
+columns are generic categories; the values are illustrative copy to be checked
+before publishing.
+
 ## Hero strip
 
 The eight games loop in a CSS-keyframe marquee (two copies of the list, one
