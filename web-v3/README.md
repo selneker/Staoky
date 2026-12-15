@@ -6,7 +6,7 @@ content is Staoky's.
 
 ## What is in here
 
-- **Structure, per page**: header (sticky, 80 px: a 52 px Dynamic Menu pill on the
+- **Structure, per page**: header (sticky, 80 px: the GooeyMenu trigger on the
   left, theme toggle and account pill on the right) → hero
   (badge, H1, paragraph, two CTAs, count, marquee of cards, contact row) → section
   heading (tag pill + 36 px title + description) → tray/grid sections → FAQ → footer
@@ -70,16 +70,23 @@ measured ones**.
 
 ## Navigation
 
-The header is the **Dynamic Menu** component from
-`designbookmark.com/motion/dynamic-menu`, rebuilt in React
-(`components/DynamicMenu.tsx`): a 150 × 52 pill that springs open to 300 px, the
-two lines of the toggle meet and turn into a cross, and the links rise in a
-stagger. The springs are the demo's own values (width 320/26, height 240/22, cross
-380/24, links 260/22), stepped at 4 substeps per frame like the shared engine;
-`prefers-reduced-motion` snaps the targets instead. The demo's autoreplay loop is
-not shipped: a navigation that opens by itself would be hostile. Escape and a
-click outside close it, focus returns to the button, and the panel is `inert` when
-closed.
+The header nav is the EasyUI **GooeyMenu** (`components/GooeyMenu.tsx`), rebuilt
+from the registry source in plain CSS instead of Tailwind: a trigger that opens a
+spring-driven panel, options rising in a stagger, arrow-key navigation over a
+`listbox`, outside click and Escape to close, `aria-expanded`, `aria-controls`,
+`aria-activedescendant` and `aria-selected` wired up. `framer-motion` is the one
+runtime dependency it needs (`useReducedMotion` skips the springs).
+
+Two deliberate departures from the registry item:
+
+- **No shadcn CLI.** This app has no `components.json` and no Tailwind; running
+  `npx shadcn@latest add` would have scaffolded both and rewritten the config. The
+  component was ported instead, keeping its API and behaviour.
+- **No pill around the brand.** The trigger is transparent (no background, only a
+  hover tint). The open panel keeps a light frosted sheet, because transparent
+  rows over the page heading were unreadable; drop `.gooey-list`'s background and
+  shadow to make it fully see-through. The metaball surface was left out: with no
+  filled shapes there is nothing for the filter to fuse.
 
 ## Commands
 
