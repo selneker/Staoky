@@ -9,12 +9,19 @@ import { CategoryTiles } from '@/components/CategoryTiles';
 import { OrderScene } from '@/components/OrderScene';
 import { FinalCta } from '@/components/FinalCta';
 import { Faq } from '@/components/Faq';
+import { Reviews, type PublicReview, type ReviewSummary } from '@/components/Reviews';
+import { apiPublic } from '@/lib/api';
 import { faqs } from '@/data/catalog';
 
-export default function HomePage() {
+export default async function HomePage() {
+  // The rating and the reviews come from stored rows; with none, the section says so.
+  const result = await apiPublic<{ summary: ReviewSummary; reviews: PublicReview[] }>('/v1/reviews?limit=6', 300);
+  const summary: ReviewSummary = result.ok ? result.data.summary : { average: null, count: 0 };
+  const reviews: PublicReview[] = result.ok ? result.data.reviews : [];
+
   return (
     <>
-      <Hero />
+      <Hero summary={summary} />
 
       <section className="mcp-section" id="comment">
         <ComparisonTable />
@@ -60,6 +67,8 @@ export default function HomePage() {
           </Link>
         </p>
       </section>
+
+      <Reviews reviews={reviews} summary={summary} />
 
       <FinalCta />
 

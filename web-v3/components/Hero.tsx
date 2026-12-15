@@ -3,19 +3,14 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { games } from '@/data/catalog';
+import { number } from '@/lib/format';
+import type { ReviewSummary } from '@/components/Reviews';
 
 const totalPacks = games.reduce((sum, game) => sum + Number.parseInt(game.players, 10), 0);
 
-const reviewers = [
-  { src: '/avatars/rechargeur-1.webp' },
-  { src: '/avatars/rechargeur-2.webp' },
-  { src: '/avatars/rechargeur-3.webp' },
-  { src: '/avatars/rechargeur-4.webp' },
-];
-
-function Star() {
+function Star({ off }: { off?: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" data-off={off || undefined}>
       <path d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.5l-5.9 3.1 1.2-6.5L2.5 9.5l6.6-.9z" />
     </svg>
   );
@@ -52,8 +47,9 @@ function LogoGroup({ hidden }: { hidden?: boolean }) {
   );
 }
 
-export function Hero() {
+export function Hero({ summary }: { summary: ReviewSummary }) {
   const [paused, setPaused] = useState(false);
+  const filled = Math.round(summary.average ?? 0);
 
   return (
     <section className="hero" aria-labelledby="hero-title">
@@ -76,25 +72,21 @@ export function Hero() {
             <span>Voir les jeux</span>
           </Link>
 
-          <div className="hero-proof">
-            <ul className="hero-avatars" aria-hidden="true">
-              {reviewers.map((person) => (
-                <li key={person.src}>
-                  <img src={person.src} alt="" width={40} height={40} decoding="async" />
-                </li>
-              ))}
-            </ul>
-            <div className="hero-rating">
-              <span className="hero-stars" aria-hidden="true">
-                <Star />
-                <Star />
-                <Star />
-                <Star />
-                <Star />
-              </span>
-              <p>4,9/5 · 1 200 recharges livrées</p>
+          {/* A rating is shown only when reviews back it: no constant, no invented volume. */}
+          {summary.count > 0 ? (
+            <div className="hero-proof">
+              <div className="hero-rating">
+                <span className="hero-stars" aria-hidden="true">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <Star key={star} off={star > filled} />
+                  ))}
+                </span>
+                <p>
+                  {summary.average?.toString().replace('.', ',')}/5 · {number(summary.count)} avis
+                </p>
+              </div>
             </div>
-          </div>
+          ) : null}
         </div>
       </div>
 

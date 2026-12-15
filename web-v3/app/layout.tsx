@@ -3,6 +3,7 @@ import localFont from 'next/font/local';
 import './globals.css';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
+import { ReviewPrompt } from '@/components/ReviewPrompt';
 
 const inter = localFont({
   src: '../public/fonts/inter-latin-wght.woff2',
@@ -51,6 +52,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <Header />
+        <ReviewPrompt />
         <main className="homepage homepage--landing">
           <div className="mcp-page">{children}</div>
         </main>
