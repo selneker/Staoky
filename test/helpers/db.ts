@@ -43,6 +43,7 @@ export async function resetDatabase(db: Db = testDb()): Promise<void> {
 }
 
 export interface Fixtures {
+  planFreeId: string;
   planClassicId: string;
   planPremiumId: string;
   freeFireProductId: string;
@@ -56,12 +57,24 @@ export async function seedFixtures(db: Db = testDb(), config: AppConfig = testCo
     .insert(membershipPlans)
     .values([
       {
+        code: 'FREE',
+        name: 'Free',
+        priceMga: 0,
+        priceUsd: '0.00',
+        gameLimit: 1,
+        topupLimit: 4,
+        topupPeriodDays: 7,
+        trialDays: 5,
+      },
+      {
         code: 'CLASSIC',
         name: 'Classic',
         priceMga: config.membership.classicMga,
         priceUsd: '4.99',
         gameLimit: 5,
-        trialDays: 0,
+        topupLimit: null,
+        topupPeriodDays: 30,
+        trialDays: 5,
       },
       {
         code: 'PREMIUM',
@@ -69,11 +82,14 @@ export async function seedFixtures(db: Db = testDb(), config: AppConfig = testCo
         priceMga: config.membership.premiumMga,
         priceUsd: '9.99',
         gameLimit: null,
-        trialDays: config.membership.premiumTrialDays,
+        topupLimit: null,
+        topupPeriodDays: 30,
+        trialDays: 5,
       },
     ])
     .returning({ id: membershipPlans.id, code: membershipPlans.code });
 
+  const free = plans.find((plan) => plan.code === 'FREE')!;
   const classic = plans.find((plan) => plan.code === 'CLASSIC')!;
   const premium = plans.find((plan) => plan.code === 'PREMIUM')!;
 
@@ -108,6 +124,7 @@ export async function seedFixtures(db: Db = testDb(), config: AppConfig = testCo
   ]);
 
   return {
+    planFreeId: free.id,
     planClassicId: classic.id,
     planPremiumId: premium.id,
     freeFireProductId: freeFireProduct.id,

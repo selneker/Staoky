@@ -96,6 +96,9 @@ export interface Plan {
   priceMga: number;
   /** null: every active game. */
   gameLimit: number | null;
+  /** null: unlimited top-ups. */
+  topupLimit: number | null;
+  topupPeriodDays: number;
   trialDays: number;
 }
 

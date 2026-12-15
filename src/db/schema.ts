@@ -258,6 +258,9 @@ export const membershipPlans = pgTable(
     priceUsd: numeric('price_usd', { precision: 10, scale: 2 }).notNull(),
     /** null = every active game (premium). */
     gameLimit: integer('game_limit'),
+    /** null = unlimited top-ups per period. */
+    topupLimit: integer('topup_limit'),
+    topupPeriodDays: integer('topup_period_days').notNull().default(30),
     trialDays: integer('trial_days').notNull().default(0),
     isActive: boolean('is_active').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

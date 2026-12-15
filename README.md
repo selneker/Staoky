@@ -27,8 +27,10 @@ separate project (Cloudflare Pages) that consumes this API.
 
 | Rule | Where it is enforced |
 | --- | --- |
-| Classic plan: 5 games, selection changeable once per period | `subscriptions.service.ts` |
-| Premium plan: all games, 3-day trial once per customer | `subscriptions.service.ts` (CAS on `customers.trial_used_at`) |
+| Free plan: 1 game, 4 top-ups per rolling week, activated without payment | `subscriptions.service.ts`, `orders.service.ts` |
+| Classic plan: 5 games (changeable once per period), unlimited top-ups per month | `subscriptions.service.ts` |
+| Premium plan: all games, unchanged | `subscriptions.service.ts` |
+| 5-day free trial on every plan, once per customer | `subscriptions.service.ts` (CAS on `customers.trial_used_at`) |
 | Fixed 500 Ar margin per top-up, price = max(current price, cost + margin) | `orders.service.ts`, `catalog.service.ts` |
 | Subscription and top-up payments are separate; no internal wallet | `payments.kind` = `TOPUP` / `SUBSCRIPTION` |
 | Nothing is delivered before a confirmed payment | `delivery.service.ts` refuses to run otherwise |

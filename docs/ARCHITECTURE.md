@@ -5,9 +5,11 @@
 Staoky sells in-game currency in Madagascar. The original project (Fondeo)
 targets resellers; this one sells directly to players, so the model is:
 
-1. The customer buys a monthly membership (Classic or Premium).
-2. The membership unlocks a set of games (Classic: 5 chosen games, Premium: all
-   games) and a 3-day Premium trial is available once per customer.
+1. The customer chooses a membership (Free, Classic or Premium). Free activates
+   without payment; Classic and Premium are monthly.
+2. The membership unlocks games (Free: 1 chosen game, Classic: 5 chosen games,
+   Premium: all games) and top-ups (Free: 4 per rolling week, Classic: unlimited,
+   Premium: unlimited). A 5-day trial of any plan is available once per customer.
 3. For each top-up the customer picks a game → product → enters the player ID →
    we verify it against the supplier → confirms the order. Browsing and player
    verification need no account: the email is requested at checkout and a first
@@ -168,12 +170,19 @@ process dies between confirmation and effect, the cron retries the effect.
   (reused while still pending).
 - Plan activation on payment confirmation sets the period, `ACTIVE`, and grants
   entitlement.
-- Classic selection: between 1 and 5 games, changed at most once per period
+- Free activation: `POST /v1/me/membership/checkout` with `FREE` creates an
+  `ACTIVE` subscription with no end date and no payment; its game selection is
+  exactly 1 game.
+- Free top-up quota: at most 4 non-cancelled/non-expired orders per rolling
+  7 days (`membership_plans.topup_limit`, `topup_period_days`); the 5th order →
+  `409 CONFLICT`. Classic and Premium have no top-up limit.
+- Classic selection: exactly 5 games, changed at most once per period
   (`selection_period_start` + `selection_changed_at`). Trying to change twice →
   `409 CONFLICT`.
-- Trial: only Premium, only if `customers.trial_used_at IS NULL`; claimed with
-  a CAS so two concurrent requests cannot both win. If the subscription insert
-  fails, the CAS is compensated.
+- Trial: every active plan with `trial_days` (5 days in the seed), only if
+  `customers.trial_used_at IS NULL`; claimed with a CAS so two concurrent
+  requests cannot both win. The requested plan defaults to Premium when omitted.
+  If the subscription insert fails, the CAS is compensated.
 - Cancellation: `cancel_at_period_end` for a paid plan; a trial ends
   immediately.
 

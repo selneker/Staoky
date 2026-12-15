@@ -15,7 +15,7 @@ import {
   checkout,
   getMembership,
   setGameSelection,
-  startPremiumTrial,
+  startTrial,
 } from '../services/subscriptions.service';
 import type { AppBindings } from '../types';
 
@@ -25,7 +25,8 @@ const updateSchema = z.object({
   fullName: z.string().trim().min(2).max(120).optional(),
   phone: z.string().trim().min(9).max(20).optional(),
 });
-const checkoutSchema = z.object({ planCode: z.enum(['CLASSIC', 'PREMIUM']).or(z.string().trim().min(2).max(40)) });
+const checkoutSchema = z.object({ planCode: z.enum(['FREE', 'CLASSIC', 'PREMIUM']).or(z.string().trim().min(2).max(40)) });
+const trialSchema = z.object({ planCode: z.string().trim().min(2).max(40).optional() });
 const selectionSchema = z.object({ games: z.array(z.string().trim().min(1).max(40)).max(20) });
 
 routes.get('/me', async (c) => {
@@ -83,7 +84,8 @@ routes.get('/me/membership', async (c) => {
 
 routes.post('/me/membership/trial', rateLimit({ name: 'membership.trial', limit: 3, windowSeconds: 3600 }), async (c) => {
   const customer = currentCustomer(c);
-  const result = await startPremiumTrial({ db: c.get('db'), config: c.get('config') }, customer.id);
+  const body = await parseJson(c.req.raw, trialSchema);
+  const result = await startTrial({ db: c.get('db'), config: c.get('config') }, customer.id, body.planCode ?? 'PREMIUM');
   await audit(c.get('db'), {
     actorType: 'CUSTOMER',
     actorId: customer.id,
@@ -109,20 +111,24 @@ routes.post('/me/membership/checkout', rateLimit({ name: 'membership.checkout', 
   return c.json(
     {
       plan: { code: result.plan.code, name: result.plan.name, priceMga: result.plan.priceMga },
-      payment: {
-        id: result.payment.id,
-        reference: result.payment.reference,
-        amountMga: result.payment.expectedAmountMga,
-        status: result.payment.status,
-        expiresAt: result.payment.expiresAt,
-      },
-      instructions: paymentInstructions(ctx.config, {
-        number: effective.orangeMoneyNumber,
-        name: effective.orangeMoneyName,
-        amountMga: result.payment.expectedAmountMga,
-        reference: result.payment.reference,
-        expiresAt: result.payment.expiresAt,
-      }),
+      payment: result.payment
+        ? {
+            id: result.payment.id,
+            reference: result.payment.reference,
+            amountMga: result.payment.expectedAmountMga,
+            status: result.payment.status,
+            expiresAt: result.payment.expiresAt,
+          }
+        : null,
+      instructions: result.payment
+        ? paymentInstructions(ctx.config, {
+            number: effective.orangeMoneyNumber,
+            name: effective.orangeMoneyName,
+            amountMga: result.payment.expectedAmountMga,
+            reference: result.payment.reference,
+            expiresAt: result.payment.expiresAt,
+          })
+        : null,
     },
     result.created ? 201 : 200,
   );
