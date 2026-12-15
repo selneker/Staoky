@@ -157,7 +157,7 @@ svg {
 }
 
 :where([id]) {
-  scroll-margin-top: 24px;
+  scroll-margin-top: 104px;
 }
 
 .sr-only {
@@ -287,11 +287,13 @@ svg {
 /* ------------------------------ header ---------------------------- */
 
 .app-site-header {
-  position: relative;
+  position: sticky;
+  top: 0;
   z-index: 30;
   width: 100%;
   padding: 14px var(--page-gutter);
   background: transparent;
+  backdrop-filter: blur(14px);
 }
 
 .site-header {
@@ -1154,7 +1156,7 @@ svg {
 
 .cmp-head {
   position: sticky;
-  top: 0;
+  top: 80px;
   z-index: 3;
   background: color-mix(in srgb, var(--canvas) 96%, transparent);
   backdrop-filter: blur(16px) saturate(1.4);

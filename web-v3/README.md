@@ -6,9 +6,9 @@ content is Staoky's.
 
 ## What is in here
 
-- **Structure, per page**: header (transparent, 80 px, scrolls with the page:
-  brand on the left, BottomBar in the centre, theme toggle and account pill on
-  the right) → hero
+- **Structure, per page**: header (sticky, 80 px, no background — only a
+  backdrop blur: brand on the left, BottomBar in the centre, theme toggle and
+  account pill on the right) → hero
   (badge, H1, paragraph, two CTAs, count, marquee of cards, contact row) → section
   heading (tag pill + 36 px title + description) → tray/grid sections → FAQ → footer
   card.
@@ -48,7 +48,7 @@ rules.
 ## Comparison table
 
 The home comparison follows the uiarc `comparison-table` block: ARIA table roles
-over a CSS grid, a frosted header pinned to the viewport top, a
+over a CSS grid, a frosted header pinned at 80 px under the site header, a
 tinted band behind the Staoky column, four grouped sections, check / partial /
 dash marks with hidden text equivalents and a legend, a "Seulement les
 différences" switch that filters with a polite live region, and a CTA in the
