@@ -12,6 +12,7 @@ import publicRoutes from './routes/public.routes';
 import authRoutes from './routes/auth.routes';
 import customerRoutes from './routes/customer.routes';
 import orderRoutes from './routes/orders.routes';
+import reviewRoutes from './routes/reviews.routes';
 import checkoutRoutes from './routes/checkout.routes';
 import webhookRoutes from './routes/webhooks.routes';
 import adminRoutes from './routes/admin.routes';
@@ -70,6 +71,7 @@ export function createApp() {
   v1.use('/orders/*', requireCustomer);
   v1.route('/', customerRoutes);
   v1.route('/', orderRoutes);
+  v1.route('/', reviewRoutes);
   v1.route('/checkout', checkoutRoutes);
   v1.route('/webhooks', webhookRoutes);
   v1.route('/admin', adminRoutes);

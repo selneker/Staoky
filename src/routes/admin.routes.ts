@@ -25,6 +25,7 @@ import { syncCatalog } from '../services/catalog.service';
 import { reconcileSupplierOrder, submitOrderDelivery } from '../services/delivery.service';
 import { confirmAndApply, rejectPayment, recordRefund } from '../services/payments.service';
 import { getDashboard, profitSeries, revenueSeries } from '../services/reporting.service';
+import { listReviewsForAdmin } from '../services/reviews.service';
 import { loadEffectiveConfig, listSettings, saveSetting } from '../services/settings.service';
 import { matchEventManually, listPaymentEvents } from '../services/sms-ingest.service';
 import { loadEntitlement } from '../services/subscriptions.service';
@@ -813,6 +814,7 @@ routes.put('/settings', async (c) => {
       topupMarginMga: z.number().int().min(0).max(1_000_000).optional(),
       orangeMoneyNumber: z.string().trim().max(20).optional(),
       orangeMoneyName: z.string().trim().max(80).optional(),
+      reviewsMinOrders: z.number().int().min(1).max(100).optional(),
     }),
   );
   if (Object.keys(body).length === 0) throw new AppError('VALIDATION_ERROR', 'Nothing to update');
@@ -820,6 +822,7 @@ routes.put('/settings', async (c) => {
   if (body.topupMarginMga !== undefined) await saveSetting(c.get('db'), 'topup_margin_mga', body.topupMarginMga);
   if (body.orangeMoneyNumber !== undefined) await saveSetting(c.get('db'), 'orange_money_number', body.orangeMoneyNumber);
   if (body.orangeMoneyName !== undefined) await saveSetting(c.get('db'), 'orange_money_name', body.orangeMoneyName);
+  if (body.reviewsMinOrders !== undefined) await saveSetting(c.get('db'), 'reviews_min_orders', body.reviewsMinOrders);
 
   await audit(c.get('db'), {
     ...adminMeta(c, c.get('requestId')),
@@ -829,6 +832,15 @@ routes.put('/settings', async (c) => {
   });
   return c.json({ status: 'ok' });
 });
+
+/* ───────────────────────── reviews ───────────────────────── */
+
+routes.get('/reviews', async (c) => {
+  const page = await listReviewsForAdmin({ db: c.get('db'), config: c.get('config') }, parseQuery(new URL(c.req.url), pageSchema));
+  return c.json(page);
+});
+
+/* ───────────────────────── audit ───────────────────────── */
 
 routes.get('/audit-logs', async (c) => {
   const query = parseQuery(new URL(c.req.url), pageSchema);

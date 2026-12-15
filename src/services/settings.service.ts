@@ -2,7 +2,13 @@ import { and, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { appSettings } from '../db/schema';
 
-export type SettingKey = 'fx_usd_mga' | 'topup_margin_mga' | 'orange_money_number' | 'orange_money_name' | 'catalog_sync';
+export type SettingKey =
+  | 'fx_usd_mga'
+  | 'topup_margin_mga'
+  | 'orange_money_number'
+  | 'orange_money_name'
+  | 'catalog_sync'
+  | 'reviews_min_orders';
 
 interface EffectiveConfig {
   fxUsdMga: number;

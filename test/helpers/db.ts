@@ -17,6 +17,7 @@ export function testDb(): Db {
 }
 
 const TABLES = [
+  'reviews',
   'refunds',
   'order_events',
   'supplier_transactions',

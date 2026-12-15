@@ -126,6 +126,8 @@ export const customers = pgTable(
     status: customerStatusEnum('status').notNull().default('ACTIVE'),
     /** A customer can start the premium trial at most once. */
     trialUsedAt: timestamp('trial_used_at', { withTimezone: true }),
+    /** Set when the customer asks not to be invited to review for another 30 days. */
+    reviewInviteDismissedAt: timestamp('review_invite_dismissed_at', { withTimezone: true }),
     lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -569,6 +571,31 @@ export const webhookEvents = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('webhook_events_unique').on(t.source, t.bodyHash)],
+);
+
+/**
+ * One customer review per game, final: there is no update path, and the unique
+ * index is what makes a duplicate submission a 409 rather than a second row.
+ */
+export const reviews = pgTable(
+  'reviews',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => customers.id),
+    gameId: uuid('game_id')
+      .notNull()
+      .references(() => games.id),
+    rating: integer('rating').notNull(),
+    comment: text('comment'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('reviews_customer_game_key').on(t.customerId, t.gameId),
+    index('reviews_game_created_idx').on(t.gameId, t.createdAt),
+    check('reviews_rating_range', sql`${t.rating} >= 1 and ${t.rating} <= 5`),
+  ],
 );
 
 export const appSettings = pgTable('app_settings', {
