@@ -35,7 +35,6 @@ export function Footer() {
         <div className="sm-footer-identity">
           <Link className="sm-footer-brand" href="/" aria-label="Staoky, accueil">
             <Mark size={32} />
-            Staoky
           </Link>
         </div>
         <nav className="sm-footer-navigation" aria-label="Pied de page">

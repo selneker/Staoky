@@ -70,23 +70,29 @@ measured ones**.
 
 ## Navigation
 
-The header nav is the EasyUI **GooeyMenu** (`components/GooeyMenu.tsx`), rebuilt
-from the registry source in plain CSS instead of Tailwind: a trigger that opens a
-spring-driven panel, options rising in a stagger, arrow-key navigation over a
-`listbox`, outside click and Escape to close, `aria-expanded`, `aria-controls`,
-`aria-activedescendant` and `aria-selected` wired up. `framer-motion` is the one
-runtime dependency it needs (`useReducedMotion` skips the springs).
+The header nav is the uiarc **liquid tab bar** (`components/LiquidTabBar.tsx`),
+rebuilt from its documented behaviour and API because the source is Pro-only:
 
-Two deliberate departures from the registry item:
+- a lens that slides and resizes to the selected tab as one shape (shared layout
+  animation), with no stretch, and leans 5 px toward a hovered tab;
+- the selected tab is redrawn inside the lens in inverse colour, so its icon
+  fills in and only one label is ever visible;
+- labels open on the selected tab only (`labels="active"`), measured by the grid
+  itself; drag the lens sideways or throw it and it lands on the nearest tab, a
+  flick always moves at least one;
+- `tablist` / `tab` roles, `aria-selected`, `aria-controls`, roving tabindex,
+  ArrowLeft/Right, Home/End, and reduced motion that jumps without travel;
+- the lens reads `dragDx + lean` on top of the layout animation, so drag and lean
+  never fight the slide.
 
-- **No shadcn CLI.** This app has no `components.json` and no Tailwind; running
-  `npx shadcn@latest add` would have scaffolded both and rewritten the config. The
-  component was ported instead, keeping its API and behaviour.
-- **No pill around the brand.** The trigger is transparent (no background, only a
-  hover tint). The open panel keeps a light frosted sheet, because transparent
-  rows over the page heading were unreadable; drop `.gooey-list`'s background and
-  shadow to make it fully see-through. The metaball surface was left out: with no
-  filled shapes there is nothing for the filter to fuse.
+Tabs drive routes (`onValueChange` → `router.push`). They are buttons, not links,
+so middle-click and open-in-new-tab do not apply — a deliberate trade for using a
+tab component as navigation. `liquidTabId` and `liquidPanelId` are exported for
+the documented panel wiring when the bar is used for in-page sections.
+
+Responsive: under 700 px the account pill and the account slot go, under 420 px
+the brand and the labels go, under 360 px slots drop to 36 px, so six tabs plus
+the theme toggle fit a 320 px phone without touching.
 
 ## Commands
 

@@ -197,3 +197,32 @@ export function Dots(props: IconProps) {
     </svg>
   );
 }
+
+export function Home(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M4 10.5 12 4l8 6.5" />
+      <path d="M6 9.5V20h12V9.5" />
+      <path d="M10 20v-5h4v5" />
+    </svg>
+  );
+}
+
+export function User(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <circle cx="12" cy="8.5" r="3.5" />
+      <path d="M5 20c.8-3.4 3.5-5 7-5s6.2 1.6 7 5" />
+    </svg>
+  );
+}
+
+export function Help(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M9.6 9.2a2.5 2.5 0 0 1 4.8.9c0 1.6-2.4 1.9-2.4 3.6" />
+      <path d="M12 17.2v.1" />
+    </svg>
+  );
+}

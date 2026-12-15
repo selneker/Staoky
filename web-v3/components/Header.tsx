@@ -2,25 +2,26 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { GooeyMenu } from './GooeyMenu';
-import { Moon } from './icons';
+import { LiquidTabBar } from './LiquidTabBar';
+import { Mark } from './Mark';
+import { Clock, Gamepad, Help, Home, Moon, User, Wallet } from './icons';
 
 const NAV = [
-  { label: 'Accueil', href: '/' },
-  { label: 'Jeux', href: '/games' },
-  { label: 'Abonnements', href: '/plans' },
-  { label: 'Suivi', href: '/orders/ST-4821' },
-  { label: 'Compte', href: '/account' },
-  { label: 'FAQ', href: '/#faq' },
+  { value: 'accueil', label: 'Accueil', href: '/', icon: <Home size={18} /> },
+  { value: 'jeux', label: 'Jeux', href: '/games', icon: <Gamepad size={18} /> },
+  { value: 'abonnements', label: 'Abonnements', href: '/plans', icon: <Wallet size={18} /> },
+  { value: 'suivi', label: 'Suivi', href: '/orders/ST-4821', icon: <Clock size={18} /> },
+  { value: 'compte', label: 'Compte', href: '/account', icon: <User size={18} /> },
+  { value: 'faq', label: 'FAQ', href: '/#faq', icon: <Help size={18} /> },
 ];
 
-function currentLabel(pathname: string) {
+function currentTab(pathname: string) {
   const match = NAV.find((item) => {
     if (item.href === '/') return pathname === '/';
     if (item.href.includes('#')) return false;
     return pathname === item.href || pathname.startsWith(`${item.href}/`);
   });
-  return match?.label ?? 'Accueil';
+  return match?.value ?? 'accueil';
 }
 
 export function Header() {
@@ -42,36 +43,18 @@ export function Header() {
     <div className="app-site-header">
       <header className="site-header">
         <div className="header-left">
-          <GooeyMenu
-            className="header-menu"
-            width={236}
-            align="start"
-            triggerLabel="Menu Staoky"
-            options={NAV.map((item) => item.label)}
-            value={currentLabel(pathname)}
-            onSelect={(option) => {
-              const target = NAV.find((item) => item.label === option);
+          <Link className="header-brand" href="/" aria-label="Staoky, accueil">
+            <Mark size={28} />
+          </Link>
+          <LiquidTabBar
+            id="staoky-nav"
+            label="Navigation"
+            tabs={NAV}
+            value={currentTab(pathname)}
+            onValueChange={(next) => {
+              const target = NAV.find((item) => item.value === next);
               if (target) router.push(target.href);
             }}
-            trigger={
-              <span className="gooey-trigger-default">
-                <span className="gooey-label">Staoky</span>
-                <svg
-                  className="gooey-chevron"
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="m6 9 6 6 6-6" />
-                </svg>
-              </span>
-            }
           />
         </div>
 
