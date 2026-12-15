@@ -9,7 +9,7 @@ import type { ServiceContext } from './context';
 import { findActiveProduct } from './catalog.service';
 import { buildRequirements, ensureVerifiedPlayer } from './player-verification.service';
 import { loadEffectiveConfig } from './settings.service';
-import { assertGameAllowed, requireActiveEntitlement } from './subscriptions.service';
+import { assertGameAllowed, assertTopupQuota, requireActiveEntitlement } from './subscriptions.service';
 import { isUniqueViolation } from './auth.service';
 
 export interface CreateOrderInput {
@@ -48,6 +48,7 @@ export async function createOrder(
 
   const entitlement = await requireActiveEntitlement(ctx, customerId);
   await assertGameAllowed(ctx, entitlement, game.id);
+  await assertTopupQuota(ctx, customerId, entitlement);
 
   const player = await ensureVerifiedPlayer(ctx, customerId, {
     productId: product.id,

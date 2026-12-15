@@ -14,7 +14,7 @@
     "S2U_BASE_URL": "https://shop2topup.com/api/endpoints/v1",
     "PUBLIC_BASE_URL": "http://localhost:8787",
     "APP_BASE_URL": "http://localhost:3000",
-    "CORS_ORIGINS": "http://localhost:3000",
+    "CORS_ORIGINS": "http://localhost:3000,http://localhost:3001",
     "FX_USD_MGA": "4500",
     "TOPUP_MARGIN_MGA": "500",
     "FX_SAFETY_PERCENT": "2",

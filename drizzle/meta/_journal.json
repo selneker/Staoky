@@ -22,6 +22,20 @@
       "when": 1797274845637,
       "tag": "0002_brown_banshee",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797337243547,
+      "tag": "0003_brave_pretty_boy",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797355556898,
+      "tag": "0004_clean_reavers",
+      "breakpoints": true
     }
   ]
 }

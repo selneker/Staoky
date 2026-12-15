@@ -52,7 +52,7 @@ POST /v1/auth/verify
 → 200 { customer, session: { expiresAt } }
    Set-Cookie: staoky_session=…; HttpOnly; Secure; SameSite=Lax
 
-POST /v1/me/membership/trial          # Premium, once; the cookie is sent automatically
+POST /v1/me/membership/trial          # 5-day trial of any plan, once; body { "planCode": "CLASSIC" } (default PREMIUM)
 
 POST /v1/player/verify
 { "productId": "<uuid>", "playerId": "123456789", "requirements": {} }

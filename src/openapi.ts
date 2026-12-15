@@ -121,10 +121,12 @@ const schemas: Record<string, Schema> = {
   Plan: {
     type: 'object',
     properties: {
-      code: { type: 'string', enum: ['CLASSIC', 'PREMIUM'] },
+      code: { type: 'string', enum: ['FREE', 'CLASSIC', 'PREMIUM'] },
       name: { type: 'string' },
       priceMga: { type: 'integer' },
       gameLimit: { type: ['integer', 'null'], description: 'null = all games' },
+      topupLimit: { type: ['integer', 'null'], description: 'null = unlimited top-ups' },
+      topupPeriodDays: { type: 'integer' },
       trialDays: { type: 'integer' },
     },
   },
@@ -364,23 +366,29 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.staoky.fondeo.
       get: { tags: ['Customer'], summary: 'Membership state and available plans', security: bearer, responses: { '200': ok('Membership', { type: 'object', properties: { membership: ref('Membership') } }) } },
     },
     '/v1/me/membership/trial': {
-      post: { tags: ['Customer'], summary: 'Start the once-per-customer premium trial', security: bearer, responses: { '201': ok('Trial started'), '409': errorResponse('Trial already used or membership active') } },
+      post: {
+        tags: ['Customer'],
+        summary: 'Start the once-per-customer 5-day trial of a plan (defaults to PREMIUM)',
+        security: bearer,
+        requestBody: jsonBody({ type: 'object', properties: { planCode: { type: 'string', enum: ['FREE', 'CLASSIC', 'PREMIUM'] } } }),
+        responses: { '201': ok('Trial started'), '409': errorResponse('Trial already used or membership active') },
+      },
     },
     '/v1/me/membership/checkout': {
       post: {
         tags: ['Customer'],
-        summary: 'Create the Orange Money payment for a plan',
+        summary: 'Subscribe to a plan (free plans activate immediately; paid plans return the Orange Money payment)',
         security: bearer,
-        requestBody: jsonBody({ type: 'object', required: ['planCode'], properties: { planCode: { type: 'string', enum: ['CLASSIC', 'PREMIUM'] } } }),
+        requestBody: jsonBody({ type: 'object', required: ['planCode'], properties: { planCode: { type: 'string', enum: ['FREE', 'CLASSIC', 'PREMIUM'] } } }),
         responses: {
-          '201': ok('Payment requested', { type: 'object', properties: { plan: ref('Plan'), payment: ref('Payment'), instructions: ref('PaymentInstructions') } }),
+          '201': ok('Membership activated or payment requested', { type: 'object', properties: { plan: ref('Plan'), payment: { oneOf: [ref('Payment'), { type: 'null' }] }, instructions: { oneOf: [ref('PaymentInstructions'), { type: 'null' }] } } }),
         },
       },
     },
     '/v1/me/membership/selection': {
       put: {
         tags: ['Customer'],
-        summary: 'Set the classic plan game selection (once per period)',
+        summary: 'Set the plan game selection (Free: 1 game, Classic: 5 games; changeable once per period)',
         security: bearer,
         requestBody: jsonBody({ type: 'object', required: ['games'], properties: { games: { type: 'array', items: { type: 'string' } } } }),
         responses: { '200': ok('Selection saved'), '409': errorResponse('Already changed this period') },

@@ -218,9 +218,52 @@ describe('membership rules', () => {
     expect(secondChange.body.error.code).toBe('CONFLICT');
   });
 
-  it('gives the premium trial only once per customer', async () => {
+  it('activates the free plan immediately with one game and four top-ups per week', async () => {
     const session = await registerCustomer();
-    await startPremiumTrial(session.token);
+    const activated = await api<{ plan: { code: string }; payment: unknown }>('/v1/me/membership/checkout', {
+      token: session.token,
+      body: { planCode: 'FREE' },
+    });
+    expect(activated.status).toBe(201);
+    expect(activated.body.plan.code).toBe('FREE');
+    expect(activated.body.payment).toBeNull();
+
+    const twoGames = await api('/v1/me/membership/selection', {
+      method: 'PUT',
+      token: session.token,
+      body: { games: fixtures.gameCodes.slice(0, 2) },
+    });
+    expect(twoGames.status).toBe(400);
+
+    const oneGame = await api<{ gameIds: string[] }>('/v1/me/membership/selection', {
+      method: 'PUT',
+      token: session.token,
+      body: { games: fixtures.gameCodes.slice(0, 1) },
+    });
+    expect(oneGame.status).toBe(200);
+    expect(oneGame.body.gameIds).toHaveLength(1);
+
+    for (let index = 0; index < 4; index += 1) await createVerifiedOrder(session);
+    const fifth = await api('/v1/orders', {
+      token: session.token,
+      body: { productId: fixtures.freeFireProductId, playerId: '123456789' },
+    });
+    expect(fifth.status).toBe(409);
+  });
+
+  it('gives every plan a five-day trial, once per customer', async () => {
+    const session = await registerCustomer();
+    const trial = await api<{ trial: { planCode: string; trialEndsAt: string } }>('/v1/me/membership/trial', {
+      method: 'POST',
+      token: session.token,
+      body: { planCode: 'CLASSIC' },
+    });
+    expect(trial.status).toBe(201);
+    expect(trial.body.trial.planCode).toBe('CLASSIC');
+    const days = (Date.parse(trial.body.trial.trialEndsAt) - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(4.9);
+    expect(days).toBeLessThanOrEqual(5);
+
     const again = await api('/v1/me/membership/trial', { method: 'POST', token: session.token, body: {} });
     expect(again.status).toBe(409);
   });

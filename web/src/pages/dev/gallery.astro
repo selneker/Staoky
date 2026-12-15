@@ -22,8 +22,9 @@ const games: GameSummary[] = [
   { id: 'g3', code: 'no-art', name: 'Jeu sans visuel', description: 'La place laissée au visuel.', imageUrl: null, regionNote: null, productCount: 3, minPriceMga: 1000 },
 ];
 const plans: Plan[] = [
-  { code: 'classic', name: 'Classic', priceMga: 25000, gameLimit: 3, trialDays: 7 },
-  { code: 'premium', name: 'Premium', priceMga: 60000, gameLimit: null, trialDays: 0 },
+  { code: 'free', name: 'Free', priceMga: 0, gameLimit: 1, topupLimit: 4, topupPeriodDays: 7, trialDays: 5 },
+  { code: 'classic', name: 'Classic', priceMga: 25000, gameLimit: 5, topupLimit: null, topupPeriodDays: 30, trialDays: 5 },
+  { code: 'premium', name: 'Premium', priceMga: 45000, gameLimit: null, topupLimit: null, topupPeriodDays: 30, trialDays: 5 },
 ];
 ---
 
@@ -85,6 +86,7 @@ const plans: Plan[] = [
       <div class="plans">
         <PlanCard plan={plans[0]!} featured={true} href="/sign-in" />
         <PlanCard plan={plans[1]!} href="/sign-in" />
+        <PlanCard plan={plans[2]!} href="/sign-in" />
       </div>
     </section>
 

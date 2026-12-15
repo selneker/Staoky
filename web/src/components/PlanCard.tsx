@@ -17,20 +17,46 @@ interface Props {
 
 /** `price-card`: name, the price from the API, what it unlocks, one way in. */
 export function PlanCard({ plan, featured, href, children }: Props) {
-  const scope = plan.gameLimit === null ? fr.home.allGames : fill(fr.home.classic, { limit: plan.gameLimit });
+  const scope =
+    plan.gameLimit === null
+      ? fr.home.allGames
+      : plan.gameLimit === 1
+        ? fr.home.oneGame
+        : fill(fr.home.classic, { limit: plan.gameLimit });
+  const topups =
+    plan.topupLimit === null
+      ? fr.home.unlimitedTopups
+      : fill(
+          plan.topupPeriodDays === 7
+            ? fr.home.topupWeek
+            : plan.topupPeriodDays === 30
+              ? fr.home.topupMonth
+              : fr.home.topupDays,
+          { limit: plan.topupLimit, days: plan.topupPeriodDays },
+        );
   return (
     <article className={[s.card, featured && s.featured].filter(Boolean).join(' ')}>
       <div className={s.head}>
         <h3 className="ts-heading-sm">{plan.name}</h3>
         <p className={s.priceLine}>
-          <Money amount={plan.priceMga} />
-          <span className={[s.per, 'ts-body-sm'].join(' ')}>/ mois</span>
+          {plan.priceMga === 0 ? (
+            <span className="ts-body">{fr.home.free}</span>
+          ) : (
+            <>
+              <Money amount={plan.priceMga} />
+              <span className={[s.per, 'ts-body-sm'].join(' ')}>/ mois</span>
+            </>
+          )}
         </p>
       </div>
       <ul className={[s.list, 'ts-body-sm'].join(' ')}>
         <li>
           <Icon name="check" trigger="manual" />
           <span>{scope}</span>
+        </li>
+        <li>
+          <Icon name="check" trigger="manual" />
+          <span>{topups}</span>
         </li>
         {plan.trialDays > 0 ? (
           <li className={s.trial}>

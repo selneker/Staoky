@@ -18,12 +18,24 @@ const fx = config.fxUsdMga;
 
 const plans = [
   {
+    code: 'FREE',
+    name: 'Free',
+    priceMga: 0,
+    priceUsd: '0.00',
+    gameLimit: 1,
+    topupLimit: 4,
+    topupPeriodDays: 7,
+    trialDays: 5,
+  },
+  {
     code: 'CLASSIC',
     name: 'Classic',
     priceMga: config.membership.classicMga,
     priceUsd: '4.99',
     gameLimit: 5,
-    trialDays: 0,
+    topupLimit: null,
+    topupPeriodDays: 30,
+    trialDays: 5,
   },
   {
     code: 'PREMIUM',
@@ -31,7 +43,9 @@ const plans = [
     priceMga: config.membership.premiumMga,
     priceUsd: '9.99',
     gameLimit: null,
-    trialDays: config.membership.premiumTrialDays,
+    topupLimit: null,
+    topupPeriodDays: 30,
+    trialDays: 5,
   },
 ];
 
@@ -46,6 +60,8 @@ for (const plan of plans) {
         priceMga: plan.priceMga,
         priceUsd: plan.priceUsd,
         gameLimit: plan.gameLimit,
+        topupLimit: plan.topupLimit,
+        topupPeriodDays: plan.topupPeriodDays,
         trialDays: plan.trialDays,
         isActive: true,
         updatedAt: now,

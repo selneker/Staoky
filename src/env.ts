@@ -71,7 +71,7 @@ const envSchema = z
     FX_API_KEY: optionalString,
     MEMBERSHIP_CLASSIC_MGA: intWithDefault(25_000, 1),
     MEMBERSHIP_PREMIUM_MGA: intWithDefault(45_000, 1),
-    PREMIUM_TRIAL_DAYS: intWithDefault(3, 0),
+    PREMIUM_TRIAL_DAYS: intWithDefault(5, 0),
     SUBSCRIPTION_PERIOD_DAYS: intWithDefault(30, 1),
 
     MAIL_PROVIDER: z.enum(['console', 'mailrelay', 'sendpulse', 'memory']).default('console'),

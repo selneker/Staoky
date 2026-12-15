@@ -1,9 +1,10 @@
-import { and, asc, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, lt, notInArray, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import {
   customers,
   games,
   membershipPlans,
+  orders,
   payments,
   subscriptionGameSelections,
   subscriptions,
@@ -20,6 +21,8 @@ export interface Entitlement {
   planName: string;
   status: SubscriptionStatus;
   gameLimit: number | null;
+  topupLimit: number | null;
+  topupPeriodDays: number;
   currentPeriodStart: Date | null;
   currentPeriodEnd: Date | null;
   trialEndsAt: Date | null;
@@ -38,7 +41,8 @@ export function isSubscriptionActive(
   row: { status: SubscriptionStatus; currentPeriodEnd: Date | null; trialEndsAt: Date | null },
   now = new Date(),
 ): boolean {
-  if (row.status === 'ACTIVE') return row.currentPeriodEnd !== null && row.currentPeriodEnd > now;
+  // A paid period has an end; the free plan is open-ended (currentPeriodEnd is null).
+  if (row.status === 'ACTIVE') return row.currentPeriodEnd === null || row.currentPeriodEnd > now;
   if (row.status === 'TRIALING') return row.trialEndsAt !== null && row.trialEndsAt > now;
   return false;
 }
@@ -50,6 +54,8 @@ export async function listPlans(ctx: ServiceContext) {
       name: membershipPlans.name,
       priceMga: membershipPlans.priceMga,
       gameLimit: membershipPlans.gameLimit,
+      topupLimit: membershipPlans.topupLimit,
+      topupPeriodDays: membershipPlans.topupPeriodDays,
       trialDays: membershipPlans.trialDays,
     })
     .from(membershipPlans)
@@ -83,6 +89,8 @@ export async function loadEntitlement(db: Db, customerId: string, now = new Date
     planName: row.plan.name,
     status: row.subscription.status,
     gameLimit: row.plan.gameLimit,
+    topupLimit: row.plan.topupLimit,
+    topupPeriodDays: row.plan.topupPeriodDays,
     currentPeriodStart: row.subscription.currentPeriodStart,
     currentPeriodEnd: row.subscription.currentPeriodEnd,
     trialEndsAt: row.subscription.trialEndsAt,
@@ -106,6 +114,32 @@ export async function assertGameAllowed(ctx: ServiceContext, entitlement: Entitl
   if (entitlement.gameLimit === null) return;
   if (!entitlement.gameIds.includes(gameId)) {
     throw new AppError('GAME_NOT_ALLOWED', 'This game is not part of your current selection');
+  }
+}
+
+/** Enforces the plan's rolling top-up allowance (e.g. Free: 4 every 7 days). */
+export async function assertTopupQuota(
+  ctx: ServiceContext,
+  customerId: string,
+  entitlement: Entitlement,
+): Promise<void> {
+  if (entitlement.topupLimit === null) return;
+  const since = new Date(Date.now() - entitlement.topupPeriodDays * 86_400_000);
+  const [row] = await ctx.db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(orders)
+    .where(
+      and(
+        eq(orders.customerId, customerId),
+        gte(orders.createdAt, since),
+        notInArray(orders.status, ['CANCELED', 'EXPIRED']),
+      ),
+    );
+  if ((row?.count ?? 0) >= entitlement.topupLimit) {
+    throw new AppError(
+      'CONFLICT',
+      `Your plan allows ${entitlement.topupLimit} top-ups every ${entitlement.topupPeriodDays} days`,
+    );
   }
 }
 
@@ -170,20 +204,22 @@ export async function getMembership(ctx: ServiceContext, customerId: string) {
 }
 
 /**
- * Starts the one-time premium trial. The CAS on `trial_used_at` makes concurrent
+ * Starts the one-time trial of a plan. The CAS on `trial_used_at` makes concurrent
  * requests settle on a single winner; a losing insert (already subscribed) rolls
  * the flag back so the customer does not lose their trial.
  */
-export async function startPremiumTrial(ctx: ServiceContext, customerId: string) {
+export async function startTrial(ctx: ServiceContext, customerId: string, planCode = 'PREMIUM') {
   const now = new Date();
   const [plan] = await ctx.db
     .select()
     .from(membershipPlans)
-    .where(and(eq(membershipPlans.code, 'PREMIUM'), eq(membershipPlans.isActive, true)))
+    .where(
+      and(eq(membershipPlans.code, planCode.trim().toUpperCase()), eq(membershipPlans.isActive, true)),
+    )
     .limit(1);
-  if (!plan) throw new AppError('NOT_FOUND', 'Premium plan is not available');
+  if (!plan) throw new AppError('NOT_FOUND', 'This plan is not available');
 
-  const trialDays = plan.trialDays || ctx.config.membership.premiumTrialDays;
+  const trialDays = plan.trialDays || (plan.code === 'PREMIUM' ? ctx.config.membership.premiumTrialDays : 0);
   if (trialDays <= 0) throw new AppError('CONFLICT', 'The free trial is not available');
 
   const [claimed] = await ctx.db
@@ -246,9 +282,67 @@ export async function checkout(ctx: ServiceContext, customerId: string, planCode
   }
 
   const subscriptionId = existing?.id ?? crypto.randomUUID();
+
+  // A free plan activates immediately, with no payment and no end date.
+  if (plan.priceMga === 0) {
+    if (existing?.status === 'ACTIVE' && existing.currentPeriodEnd === null && existing.planId === plan.id) {
+      return { plan, payment: null, created: false };
+    }
+    if (existing) {
+      await ctx.db.batch([
+        ctx.db
+          .update(subscriptions)
+          .set({
+            planId: plan.id,
+            status: 'ACTIVE',
+            currentPeriodStart: now,
+            currentPeriodEnd: null,
+            trialEndsAt: null,
+            cancelAtPeriodEnd: false,
+            canceledAt: null,
+            selectionPeriodStart: now,
+            selectionChangedAt: null,
+            updatedAt: now,
+          })
+          .where(eq(subscriptions.id, subscriptionId)),
+        ctx.db
+          .update(payments)
+          .set({ status: 'REJECTED', rejectedReason: 'PLAN_CHANGED', updatedAt: now })
+          .where(and(eq(payments.subscriptionId, subscriptionId), eq(payments.status, 'PENDING'))),
+        ctx.db
+          .delete(subscriptionGameSelections)
+          .where(eq(subscriptionGameSelections.subscriptionId, subscriptionId)),
+      ]);
+    } else {
+      await ctx.db.insert(subscriptions).values({
+        id: subscriptionId,
+        customerId,
+        planId: plan.id,
+        status: 'ACTIVE',
+        currentPeriodStart: now,
+        currentPeriodEnd: null,
+        selectionPeriodStart: now,
+      });
+    }
+    return { plan, payment: null, created: true };
+  }
+
   if (existing) {
     if (existing.planId !== plan.id) {
-      await ctx.db.update(subscriptions).set({ planId: plan.id, updatedAt: now }).where(eq(subscriptions.id, subscriptionId));
+      if (existing.status === 'ACTIVE' && existing.currentPeriodEnd === null) {
+        // Leaving the free plan: wait for payment before granting the paid one.
+        await ctx.db.batch([
+          ctx.db
+            .update(subscriptions)
+            .set({ planId: plan.id, status: 'PENDING_PAYMENT', updatedAt: now })
+            .where(eq(subscriptions.id, subscriptionId)),
+          ctx.db
+            .delete(subscriptionGameSelections)
+            .where(eq(subscriptionGameSelections.subscriptionId, subscriptionId)),
+        ]);
+      } else {
+        await ctx.db.update(subscriptions).set({ planId: plan.id, updatedAt: now }).where(eq(subscriptions.id, subscriptionId));
+      }
     }
   } else {
     await ctx.db.insert(subscriptions).values({
@@ -425,7 +519,7 @@ export async function cancelMembership(ctx: ServiceContext, customerId: string) 
   if (!entitlement?.active) throw new AppError('CONFLICT', 'No active membership to cancel');
   const now = new Date();
 
-  if (entitlement.status === 'TRIALING') {
+  if (entitlement.status === 'TRIALING' || entitlement.currentPeriodEnd === null) {
     await ctx.db.batch([
       ctx.db
         .update(subscriptions)

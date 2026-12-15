@@ -243,6 +243,7 @@
           "code": {
             "type": "string",
             "enum": [
+              "FREE",
               "CLASSIC",
               "PREMIUM"
             ]
@@ -259,6 +260,16 @@
               "null"
             ],
             "description": "null = all games"
+          },
+          "topupLimit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "null = unlimited top-ups"
+          },
+          "topupPeriodDays": {
+            "type": "integer"
           },
           "trialDays": {
             "type": "integer"
@@ -1207,12 +1218,32 @@
         "tags": [
           "Customer"
         ],
-        "summary": "Start the once-per-customer premium trial",
+        "summary": "Start the once-per-customer 5-day trial of a plan (defaults to PREMIUM)",
         "security": [
           {
             "bearerAuth": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "planCode": {
+                    "type": "string",
+                    "enum": [
+                      "FREE",
+                      "CLASSIC",
+                      "PREMIUM"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Trial started"
@@ -1235,7 +1266,7 @@
         "tags": [
           "Customer"
         ],
-        "summary": "Create the Orange Money payment for a plan",
+        "summary": "Subscribe to a plan (free plans activate immediately; paid plans return the Orange Money payment)",
         "security": [
           {
             "bearerAuth": []
@@ -1254,6 +1285,7 @@
                   "planCode": {
                     "type": "string",
                     "enum": [
+                      "FREE",
                       "CLASSIC",
                       "PREMIUM"
                     ]
@@ -1265,7 +1297,7 @@
         },
         "responses": {
           "201": {
-            "description": "Payment requested",
+            "description": "Membership activated or payment requested",
             "content": {
               "application/json": {
                 "schema": {
@@ -1275,10 +1307,24 @@
                       "$ref": "#/components/schemas/Plan"
                     },
                     "payment": {
-                      "$ref": "#/components/schemas/Payment"
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Payment"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "instructions": {
-                      "$ref": "#/components/schemas/PaymentInstructions"
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/PaymentInstructions"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   }
                 }
@@ -1293,7 +1339,7 @@
         "tags": [
           "Customer"
         ],
-        "summary": "Set the classic plan game selection (once per period)",
+        "summary": "Set the plan game selection (Free: 1 game, Classic: 5 games; changeable once per period)",
         "security": [
           {
             "bearerAuth": []

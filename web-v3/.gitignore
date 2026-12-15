@@ -1,0 +1,9 @@
+node_modules
+.next
+out
+next-env.d.ts
+*.tsbuildinfo
+.DS_Store
+
+# Next writes its own agent instructions on every `next dev` run
+AGENTS.md
