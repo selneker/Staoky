@@ -160,10 +160,6 @@ svg {
   scroll-margin-top: 104px;
 }
 
-html[data-mobile-open='true'] {
-  overflow: hidden;
-}
-
 .sr-only {
   position: absolute;
   width: 1px;
@@ -218,70 +214,146 @@ html[data-mobile-open='true'] {
   top: 0;
   z-index: 30;
   width: 100%;
-  padding: 20px var(--page-gutter);
+  padding: 14px var(--page-gutter);
   background: var(--canvas);
 }
 
 .site-header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  display: flex;
   align-items: center;
-  gap: 20px;
-  height: 40px;
-  min-height: 40px;
+  justify-content: space-between;
+  gap: 16px;
+  height: 52px;
+  min-height: 52px;
   position: relative;
 }
 
 .header-left {
-  display: flex;
-  flex-shrink: 0;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 52px;
 }
 
-.home-mark {
+/* --------------------------- dynamic menu ------------------------- */
+/* Springs and geometry from designbookmark.com/motion/dynamic-menu:
+   150x52 closed, links rise in a stagger, the two lines become a cross. */
+.dyn-menu {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 150px;
+  height: 52px;
+  border-radius: 26px;
+  background: color-mix(in srgb, var(--ink) 6%, var(--canvas));
+  overflow: hidden;
+  z-index: 2;
+}
+
+.dyn-menu.is-open {
+  box-shadow: 0 0 0 1px var(--border), 0 18px 40px rgba(10, 10, 12, 0.08);
+}
+
+:root[data-theme='dark'] .dyn-menu.is-open {
+  box-shadow: 0 0 0 1px var(--border), 0 18px 40px rgba(0, 0, 0, 0.5);
+}
+
+.dyn-head {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 52px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 40px;
-  border-radius: 10px;
+  justify-content: space-between;
+  padding: 0 14px 0 20px;
   color: var(--ink);
+  text-align: left;
 }
 
-.header-wordmark {
-  font-size: 18px;
-  font-weight: 550;
-  line-height: 24px;
-  letter-spacing: -0.4px;
+.dyn-head:focus-visible {
+  outline-offset: -4px;
+  border-radius: 26px;
 }
 
-.header-main-navigation {
-  grid-area: 1 / 2;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: 40px;
-}
-
-.header-main-navigation a {
-  display: inline-flex;
-  align-items: center;
-  height: 36px;
-  padding: 0 12px;
-  border-radius: 6px;
-  color: var(--nav-muted);
-  font-size: 14px;
-  font-weight: var(--ui-text-weight);
+.dyn-brand {
+  font-size: 15px;
+  font-weight: 600;
   line-height: 20px;
-  transition: color 0.16s, background-color 0.16s;
+  letter-spacing: -0.01em;
 }
 
-.header-main-navigation a:hover {
-  color: var(--ink);
-  background: var(--section-surface);
+.dyn-tog {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  flex: none;
 }
 
-.header-main-navigation a[aria-current='page'] {
+.dyn-tog i {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  top: 11px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  will-change: transform;
+}
+
+.dyn-links {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 52px;
+  padding: 4px 10px 10px;
+}
+
+.dyn-links li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: 48px;
+  padding: 0 10px;
+  border-radius: 16px;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.dyn-links li:hover,
+.dyn-links li:focus-within {
+  background: var(--card-hover);
+}
+
+.dyn-links a {
+  flex: 1;
+  min-width: 0;
+  font-size: 22px;
+  font-weight: 550;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
   color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dyn-links a[aria-current='page'] {
+  color: var(--brand-blue-ink);
+}
+
+.dyn-links span {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--card-hover);
+  color: var(--ink);
+  font-size: 12px;
   font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
 }
 
 .header-utilities {
@@ -316,88 +388,6 @@ html[data-mobile-open='true'] {
   height: 36px;
   min-height: 36px;
   padding: 0 14px;
-}
-
-.header-mobile-trigger {
-  display: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  place-items: center;
-  color: var(--ink);
-}
-
-.mobile-nav-panel {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  background: var(--canvas);
-  padding: 20px var(--page-gutter) 32px;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  overflow-y: auto;
-}
-
-.mobile-nav-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.mobile-nav-brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 18px;
-  font-weight: 550;
-  letter-spacing: -0.4px;
-}
-
-.mobile-nav-close {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--section-surface);
-}
-
-.mobile-nav-links {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.mobile-nav-links a {
-  display: flex;
-  align-items: center;
-  height: 48px;
-  padding: 0 4px;
-  font-size: 20px;
-  font-weight: 500;
-  letter-spacing: -0.4px;
-  border-bottom: 1px solid var(--border);
-}
-
-.mobile-nav-bottom {
-  margin-top: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.mobile-nav-bottom .primary-pill {
-  min-height: 44px;
-}
-
-.mobile-nav-theme {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--muted);
-  min-height: 44px;
 }
 
 /* ------------------------------ page shell ------------------------ */
@@ -2376,19 +2366,13 @@ html[data-mobile-open='true'] {
   }
 }
 
-@media (max-width: 900px) {
-  .header-main-navigation {
-    display: none;
-  }
-
-  .header-mobile-trigger {
-    display: grid;
-  }
-
+@media (max-width: 360px) {
   .header-join-only {
     display: none;
   }
+}
 
+@media (max-width: 900px) {
   .sm-library-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2413,6 +2397,12 @@ html[data-mobile-open='true'] {
     font-size: 28px;
     line-height: 34px;
     letter-spacing: -0.4px;
+  }
+}
+
+@media (max-width: 480px) {
+  .dyn-links a {
+    font-size: 20px;
   }
 }
 

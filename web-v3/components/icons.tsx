@@ -78,25 +78,6 @@ export function Moon(props: IconProps) {
   );
 }
 
-export function Menu(props: IconProps) {
-  return (
-    <svg {...base(props)}>
-      <path d="M4 7h16" />
-      <path d="M4 12h16" />
-      <path d="M4 17h16" />
-    </svg>
-  );
-}
-
-export function Close(props: IconProps) {
-  return (
-    <svg {...base(props)}>
-      <path d="m6 6 12 12" />
-      <path d="m18 6-12 12" />
-    </svg>
-  );
-}
-
 export function Bolt(props: IconProps) {
   return (
     <svg {...base(props)}>

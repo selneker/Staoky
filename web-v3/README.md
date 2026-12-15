@@ -6,7 +6,8 @@ content is Staoky's.
 
 ## What is in here
 
-- **Structure, per page**: header (sticky, 40 px bar inside an 80 px block) → hero
+- **Structure, per page**: header (sticky, 80 px: a 52 px Dynamic Menu pill on the
+  left, theme toggle and account pill on the right) → hero
   (badge, H1, paragraph, two CTAs, count, marquee of cards, contact row) → section
   heading (tag pill + 36 px title + description) → tray/grid sections → FAQ → footer
   card.
@@ -31,6 +32,19 @@ content is Staoky's.
 
 All data is local (`data/catalog.ts`); there is no API call and no payment
 integration.
+
+## Navigation
+
+The header is the **Dynamic Menu** component from
+`designbookmark.com/motion/dynamic-menu`, rebuilt in React
+(`components/DynamicMenu.tsx`): a 150 × 52 pill that springs open to 300 px, the
+two lines of the toggle meet and turn into a cross, and the links rise in a
+stagger. The springs are the demo's own values (width 320/26, height 240/22, cross
+380/24, links 260/22), stepped at 4 substeps per frame like the shared engine;
+`prefers-reduced-motion` snaps the targets instead. The demo's autoreplay loop is
+not shipped: a navigation that opens by itself would be hostile. Escape and a
+click outside close it, focus returns to the button, and the panel is `inert` when
+closed.
 
 ## Commands
 
