@@ -5,19 +5,24 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Minus } from './icons';
 
-type Value = boolean | 'partial' | string | { value: boolean | 'partial' | string; note?: string };
+export type ComparisonValue = boolean | 'partial' | string | { value: boolean | 'partial' | string; note?: string };
 
-type Column = { id: string; name: string; caption?: string; highlight?: boolean };
-type Row = { id: string; feature: string; hint?: string; values: Record<string, Value> };
-type Section = { id: string; title: string; rows: Row[] };
+export type ComparisonColumn = { id: string; name: string; caption?: string; highlight?: boolean };
+export type ComparisonRow = { id: string; feature: string; hint?: string; values: Record<string, ComparisonValue> };
+export type ComparisonSection = { id: string; title: string; rows: ComparisonRow[] };
 
-const columns: Column[] = [
+type Value = ComparisonValue;
+type Column = ComparisonColumn;
+type Row = ComparisonRow;
+type Section = ComparisonSection;
+
+const defaultColumns: Column[] = [
   { id: 'staoky', name: 'Staoky', caption: 'Orange Money · MVola', highlight: true },
   { id: 'manual', name: 'Recharge manuelle', caption: 'Depuis le jeu' },
   { id: 'reseller', name: 'Revendeur réseaux', caption: 'WhatsApp, Facebook' },
 ];
 
-const sections: Section[] = [
+const defaultSections: Section[] = [
   {
     id: 'prix',
     title: 'Prix',
@@ -116,15 +121,15 @@ const sections: Section[] = [
   },
 ];
 
-function normalize(value: Value | undefined) {
+function normalize(value: ComparisonValue | undefined) {
   if (value === undefined) return { value: false as const, note: undefined };
   if (typeof value === 'object') return value;
   return { value, note: undefined };
 }
 
-const keyOf = (value: Value | undefined) => `${normalize(value).value}`;
+const keyOf = (value: ComparisonValue | undefined) => `${normalize(value).value}`;
 
-function Mark({ value, own, index }: { value: Value | undefined; own: boolean; index: number }) {
+function Mark({ value, own, index }: { value: ComparisonValue | undefined; own: boolean; index: number }) {
   const { value: mark, note } = normalize(value);
 
   if (typeof mark === 'string' && mark !== 'partial') {
@@ -172,11 +177,29 @@ function Mark({ value, own, index }: { value: Value | undefined; own: boolean; i
   );
 }
 
-export function ComparisonTable() {
+export type ComparisonTableProps = {
+  columns?: ComparisonColumn[];
+  sections?: ComparisonSection[];
+  tag?: string;
+  title?: string;
+  description?: string;
+  cta?: { label: string; href: string };
+  defaultDifferencesOnly?: boolean;
+};
+
+export function ComparisonTable({
+  columns = defaultColumns,
+  sections = defaultSections,
+  tag = 'Livraison',
+  title = 'Ce qui change avec Staoky.',
+  description = 'Trois façons de recharger un compte de jeu. Une seule affiche le prix en ariary avant de payer.',
+  cta = { label: 'Choisir un pack', href: '/games' },
+  defaultDifferencesOnly = false,
+}: ComparisonTableProps = {}) {
   const uid = useId();
   const rootRef = useRef<HTMLElement>(null);
   const [narrow, setNarrow] = useState(false);
-  const [differencesOnly, setDifferencesOnly] = useState(false);
+  const [differencesOnly, setDifferencesOnly] = useState(defaultDifferencesOnly);
   const [compareWith, setCompareWith] = useState(columns.find((column) => !column.highlight)?.id ?? columns[0].id);
 
   const own = columns.find((column) => column.highlight) ?? columns[0];
@@ -193,7 +216,7 @@ export function ComparisonTable() {
   }, []);
 
   const visible = narrow ? columns.filter((column) => column === own || column.id === compareWith) : columns;
-  const differs = (values: Record<string, Value>) =>
+  const differs = (values: Record<string, ComparisonValue>) =>
     new Set(visible.map((column) => keyOf(values[column.id]))).size > 1;
   const gridStyle = { '--cmp-columns': visible.length } as CSSProperties;
   let rowIndex = 0;
@@ -202,14 +225,11 @@ export function ComparisonTable() {
     <section ref={rootRef} className="cmp" aria-labelledby={`${uid}-title`} data-narrow={narrow || undefined}>
       <header className="cmp-header">
         <div className="cmp-intro">
-          <span className="mcp-section-tag">Livraison</span>
+          <span className="mcp-section-tag">{tag}</span>
           <h2 id={`${uid}-title`} className="cmp-title">
-            Ce qui change avec Staoky.
+            {title}
           </h2>
-          <p className="cmp-description">
-            Trois façons de recharger un compte de jeu. Une seule affiche le prix en ariary avant de
-            payer.
-          </p>
+          <p className="cmp-description">{description}</p>
         </div>
 
         <label className="cmp-toggle">
@@ -227,7 +247,7 @@ export function ComparisonTable() {
       </header>
 
       {narrow && others.length > 1 ? (
-        <div className="cmp-picker" role="group" aria-label={`Comparer Staoky avec`}>
+        <div className="cmp-picker" role="group" aria-label={`Comparer ${own.name} avec`}>
           {others.map((column) => (
             <button
               key={column.id}
@@ -340,8 +360,8 @@ export function ComparisonTable() {
                 data-own={column === own || undefined}
               >
                 {column === own && !narrow ? (
-                  <Link className="primary-pill cmp-cta" href="/games">
-                    <span>Choisir un pack</span>
+                  <Link className="primary-pill cmp-cta" href={cta.href}>
+                    <span>{cta.label}</span>
                   </Link>
                 ) : null}
               </div>
@@ -352,8 +372,8 @@ export function ComparisonTable() {
 
       {narrow ? (
         <div className="cmp-cta-row">
-          <Link className="primary-pill cmp-cta-wide" href="/games">
-            <span>Choisir un pack</span>
+          <Link className="primary-pill cmp-cta-wide" href={cta.href}>
+            <span>{cta.label}</span>
           </Link>
         </div>
       ) : null}

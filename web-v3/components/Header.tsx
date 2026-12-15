@@ -4,13 +4,13 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { BottomBar } from './BottomBar';
 import { Mark } from './Mark';
-import { Clock, Gamepad, Help, Home, Moon, User } from './icons';
+import { Clock, Gamepad, Home, Moon, User, Wallet } from './icons';
 
 const NAV = [
   { value: 'accueil', label: 'Accueil', href: '/', icon: <Home size={22} /> },
   { value: 'jeux', label: 'Jeux', href: '/games', icon: <Gamepad size={22} /> },
   { value: 'suivi', label: 'Suivi', href: '/orders/ST-4821', icon: <Clock size={22} /> },
-  { value: 'faq', label: 'FAQ', href: '/#faq', icon: <Help size={22} /> },
+  { value: 'tarifs', label: 'Tarifs', href: '/plans', icon: <Wallet size={22} /> },
 ];
 
 function currentTab(pathname: string) {

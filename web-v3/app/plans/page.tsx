@@ -1,15 +1,52 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Check } from '@/components/icons';
+import { ComparisonTable } from '@/components/ComparisonTable';
 import { Faq } from '@/components/Faq';
 import { SectionHeading } from '@/components/SectionHeading';
 import { plans } from '@/data/catalog';
 import { ariary } from '@/lib/format';
 
 export const metadata: Metadata = {
-  title: 'Abonnements',
+  title: 'Tarifs et abonnements',
   description: 'Trois formules, remise sur chaque pack, file de livraison prioritaire.',
 };
+
+const planColumns = [
+  { id: 'decouverte', name: 'Découverte', caption: 'Sans abonnement' },
+  { id: 'regulier', name: 'Régulier', caption: '9 000 Ar / mois', highlight: true },
+  { id: 'famille', name: 'Famille', caption: '19 000 Ar / mois' },
+];
+
+const planSections = [
+  {
+    id: 'prix',
+    title: 'Prix',
+    rows: [
+      { id: 'remise', feature: 'Remise sur chaque pack', values: { decouverte: '0 %', regulier: '5 %', famille: '8 %' } },
+      { id: 'formule', feature: 'Formule mensuelle', values: { decouverte: 'Gratuit', regulier: '9 000 Ar', famille: '19 000 Ar' } },
+      { id: 'resiliation', feature: 'Résiliable à la fin du mois', values: { decouverte: true, regulier: true, famille: true } },
+    ],
+  },
+  {
+    id: 'livraison',
+    title: 'Livraison',
+    rows: [
+      { id: 'delai', feature: 'Livraison en 1 à 5 minutes', values: { decouverte: true, regulier: true, famille: true } },
+      { id: 'file', feature: 'File de livraison prioritaire', values: { decouverte: false, regulier: true, famille: true } },
+    ],
+  },
+  {
+    id: 'compte',
+    title: 'Compte',
+    rows: [
+      { id: 'profils', feature: 'Profils joueurs', hint: 'Un identifiant de jeu par profil', values: { decouverte: '1', regulier: '1', famille: '4' } },
+      { id: 'historique', feature: 'Historique et reçus', values: { decouverte: true, regulier: true, famille: true } },
+      { id: 'support', feature: 'Support 7 j/7', values: { decouverte: true, regulier: true, famille: true } },
+      { id: 'prioritaire', feature: 'Support prioritaire', values: { decouverte: false, regulier: false, famille: true } },
+    ],
+  },
+];
 
 const faq = [
   {
@@ -64,6 +101,17 @@ export default function PlansPage() {
             </article>
           ))}
         </div>
+      </section>
+
+      <section className="mcp-section">
+        <ComparisonTable
+          tag="Formules"
+          title="Le détail des trois formules."
+          description="Ce que chaque formule change sur le prix, la livraison et le compte."
+          columns={planColumns}
+          sections={planSections}
+          cta={{ label: 'Choisir la formule', href: '/sign-in' }}
+        />
       </section>
 
       <section className="mcp-section">

@@ -24,7 +24,7 @@ content is Staoky's.
 | `/` | hero, comparison table, six features, price estimator, categories, order demo, final CTA, FAQ |
 | `/games` | catalogue with family filter |
 | `/games/[code]` | one game, its packs, three-step explainer, other games, FAQ |
-| `/plans` | three subscriptions, a break-even example, FAQ |
+| `/plans` | pricing: three plans, plan comparison table, break-even example, FAQ |
 | `/sign-in` | phone → code simulation (no SMS, nothing stored) |
 | `/account` | subscription, receipts, support, order history |
 | `/orders/[id]` | timeline, receipt, support block |
@@ -76,14 +76,17 @@ the left, the **bottom bar** in the middle, the account action on the right.
 - **Middle** — the designbookmark *bottom bar* (`components/BottomBar.tsx`),
   rebuilt in React with its springs: the label width opens and closes at
   300/26, the icon squashes to 0.72 and pops back at 520/14, and the highlight
-  follows the selected tab's live box at 340/28. Tabs: Accueil, Jeux, Suivi, FAQ.
+  follows the selected tab's live box at 340/28. Tabs: Accueil, Jeux, Suivi,
+  Tarifs (`/plans`). The FAQ leaves the bar but stays on the home page and is
+  linked from the footer (`/#faq`).
   Arrow keys, Home/End and a roving tabindex are added on top of the demo.
 - **Left** — the Staoky mark, linking home.
 - **Right** — the theme toggle and the account action. No account yet, so it
   reads **Se connecter** and points at `/sign-in`; once a session exists it should
   switch to the account entry.
-- **Subscriptions are not in the bar.** `/plans` is reached from the account
-  (`Gérer la formule`), so the same destinations are never listed twice.
+- **Pricing lives in the bar.** `Tarifs` points at `/plans`, which is also
+  reached from the account (`Gérer la formule`); it is listed once in the bar
+  and nowhere else.
 
 Responsive: under 700 px the account action becomes an icon button, under 520 px
 the brand goes, under 480 px the bar drops labels (icons only, 38 px slots) and
