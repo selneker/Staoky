@@ -199,10 +199,11 @@ export function requirementsOf(value: unknown): SupplierRequirement[] {
 
 /**
  * A Worker invocation may open 50 subrequests, and every database call, every
- * catalogue page and every category's requirements costs one of them: a batch of 15
- * categories spends ~20 of the budget, which leaves room for the pages themselves.
+ * catalogue page and every category's requirements costs one of them. A batch of 10
+ * spends about 20 (requirements + the batch insert) plus one deactivation statement
+ * per category, which leaves room for the pages themselves.
  */
-const DEFAULT_BATCH = 15;
+const DEFAULT_BATCH = 10;
 
 export interface CatalogSyncReport {
   games: number;
@@ -236,8 +237,8 @@ function cursorAfter(value: unknown): number {
  *
  * The sweep walks the categories in ascending id order and `app_settings.catalog_sync`
  * remembers where it stopped, so a catalogue bigger than one run finishes across the
- * maintenance cron. Products and games are deactivated only on the closing run: a
- * partial pass must not hide the categories it has not reached yet.
+ * maintenance cron. A processed category deactivates its own dropped products right
+ * away; games are deactivated on the closing run only, once the whole catalogue is known.
  */
 export async function syncCatalog(
   ctx: ServiceContext,
@@ -364,20 +365,17 @@ export async function syncCatalog(
   }
   const productsTouched = values.length;
 
-  const done = remaining === 0;
-  const report = { games: gameIdByCategory.size, products: productsTouched, categories: batch.length, remaining, done, syncedAt: now };
-  if (!done) {
-    await saveSetting(ctx.db, 'catalog_sync', { afterCategoryId: last });
-    return report;
-  }
-
-  // Closing run: the supplier's list is complete, so whatever it dropped can be hidden.
-  // Products it no longer lists stay visible in past orders but can no longer be bought.
-  for (const category of catalog.games) {
-    const gameId = gameIdByCategory.get(category.categoryId);
+  /*
+   * Products a category no longer carries stay visible in past orders but stop being
+   * buyable. One statement per processed category, run after the batch insert (which
+   * re-activates what it wrote): bounded work, and safe during a partial sweep because
+   * only the categories in this batch are touched.
+   */
+  for (const categoryId of batch) {
+    const gameId = gameIdByCategory.get(categoryId);
     if (!gameId) continue;
     const supplierProductIds = catalog.products
-      .filter((item) => item.categoryId === category.categoryId)
+      .filter((item) => item.categoryId === categoryId)
       .map((item) => String(item.itemId));
     if (supplierProductIds.length > 0) {
       await ctx.db
@@ -389,6 +387,15 @@ export async function syncCatalog(
     }
   }
 
+  const done = remaining === 0;
+  const report = { games: gameIdByCategory.size, products: productsTouched, categories: batch.length, remaining, done, syncedAt: now };
+  if (!done) {
+    await saveSetting(ctx.db, 'catalog_sync', { afterCategoryId: last });
+    return report;
+  }
+
+  // Closing run, once per sweep: the whole catalogue is known, so the games it dropped
+  // can be hidden in a single statement. One statement per game would blow the budget.
   const syncedGameIds = [...gameIdByCategory.values()];
   if (syncedGameIds.length > 0) {
     await ctx.db
