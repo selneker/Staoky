@@ -157,7 +157,7 @@ svg {
 }
 
 :where([id]) {
-  scroll-margin-top: 104px;
+  scroll-margin-top: 24px;
 }
 
 .sr-only {
@@ -287,12 +287,11 @@ svg {
 /* ------------------------------ header ---------------------------- */
 
 .app-site-header {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 30;
   width: 100%;
   padding: 14px var(--page-gutter);
-  background: var(--canvas);
+  background: transparent;
 }
 
 .site-header {
@@ -343,8 +342,6 @@ svg {
   align-items: center;
   gap: 4px;
   padding: 4px;
-  border-radius: 999px;
-  background: var(--section-surface);
   isolation: isolate;
   touch-action: pan-y;
 }
@@ -394,13 +391,13 @@ svg {
   top: 4px;
   height: 44px;
   border-radius: 999px;
-  background: var(--canvas);
+  background: var(--section-surface);
   box-shadow: 0 1px 2px rgba(10, 10, 12, 0.08);
   will-change: transform, width;
 }
 
 :root[data-theme='dark'] .bb-hl {
-  background: color-mix(in srgb, var(--ink) 9%, var(--section-surface));
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
   box-shadow: none;
 }
 
@@ -1157,7 +1154,7 @@ svg {
 
 .cmp-head {
   position: sticky;
-  top: 80px;
+  top: 0;
   z-index: 3;
   background: color-mix(in srgb, var(--canvas) 96%, transparent);
   backdrop-filter: blur(16px) saturate(1.4);
