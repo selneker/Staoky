@@ -62,8 +62,8 @@ export function OrderScene() {
               part. La page de suivi se met à jour seule.
             </p>
           </div>
-          <Link className="scene-cta" href="/orders/ST-4821">
-            Voir une commande <ArrowRight size={16} />
+          <Link className="primary-pill scene-cta" href="/orders/ST-4821">
+            <span>Voir une commande</span>
           </Link>
         </div>
       </div>

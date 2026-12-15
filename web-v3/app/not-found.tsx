@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { ArrowRight } from '@/components/icons';
 
 export default function NotFound() {
   return (
@@ -11,9 +10,9 @@ export default function NotFound() {
       </p>
       <div className="collection-hero-actions">
         <Link className="primary-pill" href="/games">
-          Voir les jeux <ArrowRight size={16} />
+          <span>Voir les jeux</span>
         </Link>
-        <Link className="collection-mcp-guide" href="/account">
+        <Link className="primary-pill collection-mcp-guide" href="/account">
           Mon compte
         </Link>
       </div>

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Mark } from './Mark';
-import { ArrowRight, Phone, Wallet } from './icons';
+import { Phone, Wallet } from './icons';
 
 const clients = [
   { label: 'Orange Money', mark: 'OM', tone: 'om' },
@@ -19,8 +19,7 @@ export function FinalCta() {
       </div>
 
       <Link className="primary-pill" href="/games">
-        <ArrowRight size={16} />
-        Parcourir les jeux
+        <span>Parcourir les jeux</span>
       </Link>
 
       <figure className="agent-orbit">

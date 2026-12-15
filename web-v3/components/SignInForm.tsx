@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowRight, Check } from './icons';
+import { Check } from './icons';
 
 export function SignInForm() {
   const [step, setStep] = useState<'phone' | 'code' | 'done'>('phone');
@@ -90,8 +90,7 @@ export function SignInForm() {
       ) : null}
 
       <button className="primary-pill" type="submit">
-        {step === 'phone' ? 'Recevoir le code' : 'Vérifier le code'}
-        <ArrowRight size={16} />
+        <span>{step === 'phone' ? 'Recevoir le code' : 'Vérifier le code'}</span>
       </button>
 
       {step === 'code' ? (

@@ -29,7 +29,7 @@ export function Header() {
           </button>
           <div className="header-account">
             <Link className="primary-pill header-join-only" href="/sign-in">
-              Mon compte
+              <span>Mon compte</span>
             </Link>
           </div>
         </div>

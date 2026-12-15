@@ -33,6 +33,17 @@ content is Staoky's.
 All data is local (`data/catalog.ts`); there is no API call and no payment
 integration.
 
+## The CTA
+
+Every button-shaped call to action (`.primary-pill`, plus the secondary
+`collection-mcp-guide` variant and the order-scene CTA) uses the shadcnspace
+hero-01 button: a 44 px pill with a circular badge holding an arrow. On hover the
+badge slides to the other end and turns 45°, the label slides the opposite way.
+The badge is drawn in CSS (`::after`) so the markup only carries the label; the
+arrow file swaps with the theme because the badge is canvas-coloured. Size comes
+from `--cta-h`, so the header pill is 36 px and the hero CTA 48 px from the same
+rules.
+
 ## Navigation
 
 The header is the **Dynamic Menu** component from

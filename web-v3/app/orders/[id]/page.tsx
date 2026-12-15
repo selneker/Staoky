@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowRight, Check, Clock, Doc } from '@/components/icons';
+import { Check, Clock, Doc } from '@/components/icons';
 import { orderSteps } from '@/data/catalog';
 import { ariary } from '@/lib/format';
 
@@ -97,9 +97,9 @@ export default async function OrderPage({ params }: { params: Promise<Params> })
           </div>
           <div className="order-help-actions">
             <Link className="primary-pill" href="/legal#contact">
-              Nous écrire <ArrowRight size={16} />
+              <span>Nous écrire</span>
             </Link>
-            <Link className="collection-mcp-guide" href="/games">
+            <Link className="primary-pill collection-mcp-guide" href="/games">
               Recharger un autre jeu
             </Link>
           </div>

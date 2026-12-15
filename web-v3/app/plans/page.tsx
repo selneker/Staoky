@@ -59,7 +59,7 @@ export default function PlansPage() {
                 ))}
               </ul>
               <Link className="primary-pill" href={plan.price === 0 ? '/games' : '/sign-in'}>
-                {plan.price === 0 ? 'Commander sans abonnement' : 'Choisir cette formule'}
+                <span>{plan.price === 0 ? 'Commander sans abonnement' : 'Choisir cette formule'}</span>
               </Link>
             </article>
           ))}

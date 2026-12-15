@@ -177,7 +177,7 @@ export function Estimator() {
           <div className="sm-calc-pricing">
             <p>Abonnement Régulier · 9 000 Ar/mois</p>
             <Link className="primary-pill sm-calc-pricing-link" href="/plans">
-              Voir les abonnements
+              <span>Voir les abonnements</span>
             </Link>
           </div>
         </aside>

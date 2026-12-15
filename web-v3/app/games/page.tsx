@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowRight } from '@/components/icons';
 import { GameFilters } from '@/components/GameFilters';
 import { SectionHeading } from '@/components/SectionHeading';
 import { games } from '@/data/catalog';
@@ -21,10 +20,9 @@ export default function GamesPage() {
         </p>
         <div className="collection-hero-actions">
           <Link className="primary-pill" href="/plans">
-            Voir les abonnements
-            <ArrowRight size={16} />
+            <span>Voir les abonnements</span>
           </Link>
-          <Link className="collection-mcp-guide" href="/#comment">
+          <Link className="primary-pill collection-mcp-guide" href="/#comment">
             Comment ça marche
           </Link>
         </div>
