@@ -587,8 +587,8 @@ svg {
 }
 
 .hero-avatars li {
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   margin-right: -8px;
   border-radius: 50%;
   border: 2px solid var(--canvas);
@@ -619,15 +619,15 @@ svg {
 }
 
 .hero-stars svg {
-  width: 17px;
-  height: 17px;
+  width: 15px;
+  height: 15px;
 }
 
 .hero-rating p {
   color: var(--secondary);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 450;
-  line-height: 20px;
+  line-height: 18px;
 }
 
 .hero-strip {
@@ -672,7 +672,7 @@ svg {
 .hero-marquee-track {
   display: flex;
   width: max-content;
-  animation: hero-marquee-scroll 52s linear infinite;
+  animation: hero-marquee-scroll 64s linear infinite;
 }
 
 .hero-marquee-track[data-paused] {
@@ -696,18 +696,18 @@ svg {
 .hero-marquee-group {
   display: flex;
   align-items: center;
-  gap: 30px;
-  padding-right: 30px;
+  gap: 38px;
+  padding-right: 38px;
 }
 
 .hero-marquee-group a {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   color: var(--ink);
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 550;
-  line-height: 20px;
+  line-height: 24px;
   letter-spacing: -0.01em;
   white-space: nowrap;
   transition: opacity 0.16s;
@@ -718,9 +718,9 @@ svg {
 }
 
 .hero-marquee-group img {
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
   object-fit: cover;
 }
 
@@ -728,8 +728,8 @@ svg {
   flex: none;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   background: var(--section-surface);
   color: var(--ink);
@@ -741,8 +741,8 @@ svg {
 }
 
 .hero-marquee-toggle svg {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 
 /* link rows used by the inner page heads and the 404 */
@@ -770,18 +770,23 @@ svg {
   }
 
   .hero-marquee-group {
-    gap: 22px;
-    padding-right: 22px;
+    gap: 26px;
+    padding-right: 26px;
   }
 
   .hero-marquee-group img {
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
   }
 
   .hero-marquee-group a {
-    font-size: 14px;
+    font-size: 16px;
+  }
+
+  .hero-marquee-toggle {
+    width: 40px;
+    height: 40px;
   }
 }
 
@@ -798,8 +803,8 @@ svg {
   }
 
   .hero-avatars li {
-    width: 38px;
-    height: 38px;
+    width: 34px;
+    height: 34px;
   }
 
   .hero-proof-copy {
