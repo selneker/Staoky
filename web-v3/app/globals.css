@@ -2223,6 +2223,15 @@ svg {
   box-shadow: 0 1px 0 rgba(23, 24, 26, 0.08);
 }
 
+/* No supplier artwork for this game: a stamp in its initials, never a borrowed image. */
+.sm-category-mark--text {
+  background: var(--canvas);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--border);
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
 .sm-library-tile-copy {
   padding: 4px clamp(20px, 2.5vw, 28px) clamp(20px, 2.5vw, 28px);
   text-align: left;

@@ -11,6 +11,8 @@ import { FinalCta } from '@/components/FinalCta';
 import { Faq } from '@/components/Faq';
 import { Reviews, type PublicReview, type ReviewSummary } from '@/components/Reviews';
 import { apiPublic } from '@/lib/api';
+import { artFor, type ApiGenre } from '@/lib/catalogue';
+import { number } from '@/lib/format';
 import { faqs } from '@/data/catalog';
 
 export default async function HomePage() {
@@ -19,9 +21,24 @@ export default async function HomePage() {
   const summary: ReviewSummary = result.ok ? result.data.summary : { average: null, count: 0 };
   const reviews: PublicReview[] = result.ok ? result.data.reviews : [];
 
+  // The catalogue is the API's: genres, canonical games and pack counts, never invented.
+  const catalogue = await apiPublic<{ genres: ApiGenre[] }>('/v1/genres', 300);
+  const genres = catalogue.ok ? catalogue.data.genres : [];
+  const gameCount = genres.reduce((total, genre) => total + genre.gameCount, 0);
+  const packCount = genres.reduce((total, genre) => total + genre.productCount, 0);
+  // Only genres full enough to fill the marquee without repeating a game.
+  const homepageGenres = genres.filter((genre) => genre.meetsThreshold);
+  const heroGames = genres
+    .flatMap((genre) => genre.games)
+    .flatMap((game) => {
+      const art = artFor(game.slug);
+      return art ? [{ code: game.code, name: game.name, slug: game.slug, art }] : [];
+    })
+    .slice(0, 10);
+
   return (
     <>
-      <Hero summary={summary} />
+      <Hero summary={summary} games={heroGames} gameCount={gameCount} packCount={packCount} />
 
       <section className="mcp-section" id="comment">
         <ComparisonTable />
@@ -49,9 +66,13 @@ export default async function HomePage() {
         <SectionHeading
           tag="Catalogue"
           title="Parcourir par famille de jeu."
-          description="Huit jeux, 230 packs. Chaque fiche indique le serveur, le délai et le prix en ariary."
+          description={
+            genres.length > 0
+              ? `${gameCount} jeux, ${number(packCount)} packs : chaque fiche indique le serveur, le délai et le prix en ariary.`
+              : 'Le catalogue est momentanément indisponible.'
+          }
         />
-        <CategoryTiles />
+        <CategoryTiles genres={homepageGenres} />
       </section>
 
       <section className="mcp-section" id="suivi">

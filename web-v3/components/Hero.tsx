@@ -2,11 +2,16 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { games } from '@/data/catalog';
 import { number } from '@/lib/format';
 import type { ReviewSummary } from '@/components/Reviews';
 
-const totalPacks = games.reduce((sum, game) => sum + Number.parseInt(game.players, 10), 0);
+/** A canonical game the strip can show: the real ones, with local artwork. */
+export interface HeroGame {
+  code: string;
+  name: string;
+  slug: string;
+  art: string;
+}
 
 function Star({ off }: { off?: boolean }) {
   return (
@@ -32,13 +37,13 @@ function ToggleIcon({ paused }: { paused: boolean }) {
   );
 }
 
-function LogoGroup({ hidden }: { hidden?: boolean }) {
+function LogoGroup({ games, hidden }: { games: HeroGame[]; hidden?: boolean }) {
   return (
     <ul className="hero-marquee-group" aria-hidden={hidden || undefined}>
       {games.map((game) => (
-        <li key={`${game.code}-${hidden ? 'b' : 'a'}`}>
+        <li key={`${game.slug}-${hidden ? 'b' : 'a'}`}>
           <Link href={`/games/${game.code}`} tabIndex={hidden ? -1 : undefined}>
-            <img src={game.icon} alt="" width={26} height={26} loading="lazy" decoding="async" />
+            <img src={game.art} alt="" width={26} height={26} loading="lazy" decoding="async" />
             <span>{game.name}</span>
           </Link>
         </li>
@@ -47,7 +52,17 @@ function LogoGroup({ hidden }: { hidden?: boolean }) {
   );
 }
 
-export function Hero({ summary }: { summary: ReviewSummary }) {
+export function Hero({
+  summary,
+  games,
+  gameCount,
+  packCount,
+}: {
+  summary: ReviewSummary;
+  games: HeroGame[];
+  gameCount: number;
+  packCount: number;
+}) {
   const [paused, setPaused] = useState(false);
   const filled = Math.round(summary.average ?? 0);
 
@@ -93,15 +108,15 @@ export function Hero({ summary }: { summary: ReviewSummary }) {
       <div className="hero-strip">
         <p className="hero-strip-label">
           <span className="hero-rule" aria-hidden="true" />
-          {games.length} jeux · {totalPacks} packs au catalogue
+          {gameCount} jeux · {number(packCount)} packs au catalogue
           <span className="hero-rule" aria-hidden="true" />
         </p>
 
         <div className="hero-marquee-row">
           <div className="hero-marquee">
             <div className="hero-marquee-track" data-paused={paused || undefined}>
-              <LogoGroup />
-              <LogoGroup hidden />
+              <LogoGroup games={games} />
+              <LogoGroup games={games} hidden />
             </div>
           </div>
           <button
