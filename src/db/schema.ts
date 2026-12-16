@@ -205,6 +205,8 @@ export const games = pgTable(
     /** The supplier's parent category: the game itself, with its variants as categories. */
     bigCategoryId: integer('big_category_id'),
     bigCategoryName: text('big_category_name'),
+    /** Staoky's primary genre (`src/catalog/allowed.ts`), never the supplier's label. */
+    genre: text('genre'),
     isActive: boolean('is_active').notNull().default(true),
     sortOrder: integer('sort_order').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -214,6 +216,7 @@ export const games = pgTable(
     uniqueIndex('games_code_key').on(t.code),
     index('games_active_idx').on(t.isActive, t.sortOrder),
     index('games_big_category_idx').on(t.bigCategoryId),
+    index('games_genre_idx').on(t.genre, t.isActive),
   ],
 );
 
@@ -228,6 +231,8 @@ export const gameProducts = pgTable(
     supplierProductId: text('supplier_product_id').notNull(),
     name: text('name').notNull(),
     description: text('description'),
+    /** What the customer is buying: currency, subscription, pass, bundle, other. */
+    kind: text('kind').notNull().default('other'),
     /** What the customer pays, in Ariary, margin included. */
     priceMga: integer('price_mga').notNull(),
     /** Latest supplier price snapshot, in the supplier's currency (USD). */
@@ -247,6 +252,7 @@ export const gameProducts = pgTable(
   (t) => [
     uniqueIndex('game_products_supplier_key').on(t.gameId, t.supplierProductId),
     index('game_products_game_idx').on(t.gameId, t.isActive, t.sortOrder),
+    check('game_products_kind_values', sql`${t.kind} in ('currency', 'subscription', 'pass', 'bundle', 'other')`),
   ],
 );
 

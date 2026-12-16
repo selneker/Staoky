@@ -4,7 +4,8 @@ import { AppError } from '../lib/errors';
 import { numberOf, recordOf } from '../lib/http';
 import { priceWithMargin } from '../lib/money';
 import { createSupplierClient, type SupplierClient, type SupplierRequirement } from '../integrations/s2u';
-import { filterSupplierCatalog } from '../catalog/allowed';
+import { allowedGame, filterSupplierCatalog } from '../catalog/allowed';
+import { classifyKind } from '../catalog/kind';
 import type { ServiceContext } from './context';
 import { deleteSetting, getSetting, loadEffectiveConfig, saveSetting } from './settings.service';
 
@@ -293,6 +294,7 @@ export async function syncCatalog(
           supplierCategoryId: category.categoryId,
           bigCategoryId: category.bigCategoryId ?? null,
           bigCategoryName: category.bigCategoryName ?? null,
+          genre: allowedGame(category.bigCategoryId)?.genre ?? null,
           sortOrder: category.categoryId,
         })),
       )
@@ -305,6 +307,7 @@ export async function syncCatalog(
           supplierCategoryId: sql`excluded.supplier_category_id`,
           bigCategoryId: sql`excluded.big_category_id`,
           bigCategoryName: sql`excluded.big_category_name`,
+          genre: sql`excluded.genre`,
           updatedAt: now,
         },
       });
@@ -339,6 +342,7 @@ export async function syncCatalog(
         supplierProductId: String(product.itemId),
         name: product.name,
         description: product.description ?? null,
+        kind: classifyKind(product.name, product.description),
         priceMga: priceWithMargin(product.price, effective.fxUsdMga, effective.topupMarginMga),
         costUsd: product.price,
         costCurrency: product.currency,
@@ -360,6 +364,7 @@ export async function syncCatalog(
         set: {
           name: sql`excluded.name`,
           description: sql`excluded.description`,
+          kind: sql`excluded.kind`,
           priceMga: sql`excluded.price_mga`,
           costUsd: sql`excluded.cost_usd`,
           costCurrency: sql`excluded.cost_currency`,
