@@ -4,6 +4,7 @@ import { AppError } from '../lib/errors';
 import { numberOf, recordOf } from '../lib/http';
 import { priceWithMargin } from '../lib/money';
 import { createSupplierClient, type SupplierClient, type SupplierRequirement } from '../integrations/s2u';
+import { filterSupplierCatalog } from '../catalog/allowed';
 import type { ServiceContext } from './context';
 import { deleteSetting, getSetting, loadEffectiveConfig, saveSetting } from './settings.service';
 
@@ -211,6 +212,8 @@ export interface CatalogSyncReport {
   /** Categories written in this run, and how many still wait for the next one. */
   categories: number;
   remaining: number;
+  /** Supplier parents left out by the allowlist, so a sweep says what it skipped. */
+  excludedParents: number;
   done: boolean;
   syncedAt: Date;
 }
@@ -246,7 +249,13 @@ export async function syncCatalog(
   batchSize = DEFAULT_BATCH,
 ): Promise<CatalogSyncReport> {
   const now = new Date();
-  const catalog = await client.listCatalog();
+  /*
+   * Shop2Topup answers with its whole reseller catalogue: retail cards, streaming,
+   * console stores, hardware. Staoky activates only the mobile games it has vetted,
+   * so the policy filter runs before anything reaches the tables.
+   */
+  const full = await client.listCatalog();
+  const catalog = filterSupplierCatalog(full.games, full.products);
   const effective = await loadEffectiveConfig(ctx.db, {
     fxUsdMga: ctx.config.fxUsdMga,
     topupMarginMga: ctx.config.topupMarginMga,
@@ -388,7 +397,15 @@ export async function syncCatalog(
   }
 
   const done = remaining === 0;
-  const report = { games: gameIdByCategory.size, products: productsTouched, categories: batch.length, remaining, done, syncedAt: now };
+  const report = {
+    games: gameIdByCategory.size,
+    products: productsTouched,
+    categories: batch.length,
+    remaining,
+    excludedParents: catalog.droppedParents,
+    done,
+    syncedAt: now,
+  };
   if (!done) {
     await saveSetting(ctx.db, 'catalog_sync', { afterCategoryId: last });
     return report;
