@@ -103,6 +103,11 @@ const schemas: Record<string, Schema> = {
       description: { type: ['string', 'null'] },
       imageUrl: { type: ['string', 'null'] },
       regionNote: { type: ['string', 'null'] },
+      bigCategoryId: { type: ['integer', 'null'], description: 'Supplier parent: the canonical game' },
+      bigCategoryName: { type: ['string', 'null'] },
+      genre: { type: ['string', 'null'], description: "Staoky's genre id" },
+      genreName: { type: ['string', 'null'], description: 'Genre label the site shows' },
+      canonicalSlug: { type: ['string', 'null'], description: 'Stable slug: artwork and grouping key off it' },
       productCount: { type: 'integer' },
       minPriceMga: { type: ['integer', 'null'] },
     },
@@ -113,6 +118,7 @@ const schemas: Record<string, Schema> = {
       id: { type: 'string', format: 'uuid' },
       name: { type: 'string' },
       description: { type: ['string', 'null'] },
+      kind: { type: 'string', enum: ['currency', 'subscription', 'pass', 'bundle', 'other'] },
       priceMga: { type: 'integer' },
       inStock: { type: 'boolean' },
       requirements: { type: 'array', items: { type: 'object' } },
@@ -196,8 +202,52 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.staoky.fondeo.
     '/v1/games': {
       get: {
         tags: ['Public'],
-        summary: 'Catalogue of active games',
+        summary: 'Catalogue of active games, one row per regional edition',
+        parameters: [
+          { name: 'genre', in: 'query', schema: { type: 'string' }, description: 'Staoky genre id' },
+          { name: 'q', in: 'query', schema: { type: 'string' }, description: 'Case-insensitive match on the game name' },
+          { name: 'big', in: 'query', schema: { type: 'integer' }, description: 'One canonical game, by supplier parent id' },
+        ],
         responses: { '200': ok('Games with product counts and starting price', { type: 'object', properties: { games: { type: 'array', items: ref('Game') } } }) },
+      },
+    },
+    '/v1/genres': {
+      get: {
+        tags: ['Public'],
+        summary: 'Genres with their canonical games and the homepage threshold',
+        responses: {
+          '200': ok('Genre counts', {
+            type: 'object',
+            properties: {
+              genres: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    id: { type: 'string' },
+                    name: { type: 'string' },
+                    gameCount: { type: 'integer', description: 'Distinct canonical games, never editions' },
+                    productCount: { type: 'integer' },
+                    meetsThreshold: { type: 'boolean', description: 'Enough games for the homepage section' },
+                    games: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          slug: { type: 'string' },
+                          name: { type: 'string' },
+                          code: { type: 'string', description: 'Edition a card links to' },
+                          productCount: { type: 'integer' },
+                          editionCount: { type: 'integer' },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          }),
+        },
       },
     },
     '/v1/games/{code}': {
@@ -212,7 +262,25 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.staoky.fondeo.
               game: {
                 allOf: [
                   ref('Game'),
-                  { type: 'object', properties: { products: { type: 'array', items: ref('Product') } } },
+                  {
+                    type: 'object',
+                    properties: {
+                      canonical: { type: ['object', 'null'], description: 'Canonical game of this edition' },
+                      kinds: {
+                        type: 'array',
+                        description: 'Only the kinds this game sells',
+                        items: {
+                          type: 'object',
+                          properties: {
+                            kind: { type: 'string', enum: ['currency', 'subscription', 'pass', 'bundle', 'other'] },
+                            count: { type: 'integer' },
+                          },
+                        },
+                      },
+                      products: { type: 'array', items: ref('Product') },
+                      variants: { type: 'array', description: 'Regional editions of the same canonical game' },
+                    },
+                  },
                 ],
               },
             },

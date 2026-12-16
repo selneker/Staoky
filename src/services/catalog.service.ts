@@ -1,11 +1,11 @@
-import { and, asc, desc, eq, notInArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, notInArray, isNotNull, sql } from 'drizzle-orm';
 import { games, gameProducts } from '../db/schema';
 import { AppError } from '../lib/errors';
 import { numberOf, recordOf } from '../lib/http';
 import { priceWithMargin } from '../lib/money';
 import { createSupplierClient, type SupplierClient, type SupplierRequirement } from '../integrations/s2u';
-import { allowedGame, filterSupplierCatalog } from '../catalog/allowed';
-import { classifyKind } from '../catalog/kind';
+import { GENRES, allowedGame, filterSupplierCatalog, genreLabel, type GenreId } from '../catalog/allowed';
+import { PRODUCT_KINDS, classifyKind, type ProductKind } from '../catalog/kind';
 import type { ServiceContext } from './context';
 import { deleteSetting, getSetting, loadEffectiveConfig, saveSetting } from './settings.service';
 
@@ -16,12 +16,34 @@ export interface GameSummary {
   description: string | null;
   imageUrl: string | null;
   regionNote: string | null;
+  /** The supplier parent is the canonical game; the row itself is one edition. */
+  bigCategoryId: number | null;
+  bigCategoryName: string | null;
+  /** Staoky's genre id and its label, or null for a game the sweep could not place. */
+  genre: string | null;
+  genreName: string | null;
+  /** Canonical slug from the allowlist: artwork and grouping key off it. */
+  canonicalSlug: string | null;
   productCount: number;
   minPriceMga: number | null;
 }
 
-export async function listGames(ctx: ServiceContext): Promise<GameSummary[]> {
-  return ctx.db
+export interface GameFilters {
+  genre?: string;
+  /** Case-insensitive match on the game name. */
+  q?: string;
+  /** One canonical game only, by supplier parent id. */
+  big?: number;
+}
+
+/** The shop's games: one row per regional edition, filtered to what is on sale. */
+export async function listGames(ctx: ServiceContext, filters: GameFilters = {}): Promise<GameSummary[]> {
+  const where = [eq(games.isActive, true)];
+  if (filters.genre) where.push(eq(games.genre, filters.genre));
+  if (filters.q) where.push(ilike(games.name, `%${filters.q.trim()}%`));
+  if (filters.big !== undefined) where.push(eq(games.bigCategoryId, filters.big));
+
+  const rows = await ctx.db
     .select({
       id: games.id,
       code: games.code,
@@ -29,19 +51,149 @@ export async function listGames(ctx: ServiceContext): Promise<GameSummary[]> {
       description: games.description,
       imageUrl: games.imageUrl,
       regionNote: games.regionNote,
+      bigCategoryId: games.bigCategoryId,
+      bigCategoryName: games.bigCategoryName,
+      genre: games.genre,
       productCount: sql<number>`count(${gameProducts.id})::int`,
       minPriceMga: sql<number | null>`min(${gameProducts.priceMga})::int`,
     })
     .from(games)
     .leftJoin(gameProducts, and(eq(gameProducts.gameId, games.id), eq(gameProducts.isActive, true)))
-    .where(eq(games.isActive, true))
-    .groupBy(games.id, games.code, games.name, games.description, games.imageUrl, games.regionNote)
+    .where(and(...where))
+    .groupBy(
+      games.id,
+      games.code,
+      games.name,
+      games.description,
+      games.imageUrl,
+      games.regionNote,
+      games.bigCategoryId,
+      games.bigCategoryName,
+      games.genre,
+    )
     .orderBy(asc(games.sortOrder), asc(games.name));
+
+  return rows.map((row) => {
+    const canonical = allowedGame(row.bigCategoryId);
+    return {
+      ...row,
+      genreName: row.genre ? genreLabel(row.genre as GenreId) : null,
+      canonicalSlug: canonical?.slug ?? null,
+    };
+  });
 }
 
-export interface CatalogueGame extends GameSummary {
+/** One canonical game as the site needs it: how to link it, how many packs, which editions. */
+export interface GenreGame {
+  slug: string;
+  name: string;
+  /** The edition a card links to: the one carrying the most packs. */
+  code: string;
+  productCount: number;
+  editionCount: number;
+}
+
+export interface GenreSummary {
+  id: string;
+  name: string;
+  /** Distinct canonical games, never editions: what the homepage threshold counts. */
+  gameCount: number;
+  productCount: number;
+  meetsThreshold: boolean;
+  games: GenreGame[];
+}
+
+/**
+ * The eleven-slot marquee needs eight distinct games to scroll without repeating
+ * one. A genre below that stays out of the homepage; its games stay on /games,
+ * where no threshold applies.
+ */
+export const HOMEPAGE_MIN_GAMES = 8;
+
+/** Genres with their canonical games, richest first. */
+export async function listGenres(ctx: ServiceContext): Promise<GenreSummary[]> {
+  const rows = await ctx.db
+    .select({
+      code: games.code,
+      name: games.name,
+      bigCategoryId: games.bigCategoryId,
+      bigCategoryName: games.bigCategoryName,
+      genre: games.genre,
+      sortOrder: games.sortOrder,
+      productCount: sql<number>`count(${gameProducts.id})::int`,
+      minPriceMga: sql<number | null>`min(${gameProducts.priceMga})::int`,
+    })
+    .from(games)
+    .leftJoin(gameProducts, and(eq(gameProducts.gameId, games.id), eq(gameProducts.isActive, true)))
+    .where(and(eq(games.isActive, true), isNotNull(games.genre)))
+    .groupBy(
+      games.code,
+      games.name,
+      games.bigCategoryId,
+      games.bigCategoryName,
+      games.genre,
+      games.sortOrder,
+    )
+    .orderBy(asc(games.sortOrder), asc(games.name));
+
+  const byGenre = new Map<GenreId, Map<number, GenreGame & { sortOrder: number }>>();
+  for (const row of rows) {
+    const canonical = allowedGame(row.bigCategoryId);
+    if (!canonical || row.bigCategoryId === null || !row.genre) continue;
+    const gamesOfGenre = byGenre.get(canonical.genre) ?? new Map();
+    const current = gamesOfGenre.get(row.bigCategoryId);
+    if (!current) {
+      gamesOfGenre.set(row.bigCategoryId, {
+        slug: canonical.slug,
+        name: canonical.name,
+        code: row.code,
+        productCount: row.productCount,
+        editionCount: 1,
+        sortOrder: row.sortOrder,
+      });
+    } else {
+      current.productCount += row.productCount;
+      current.editionCount += 1;
+      // The edition with the most packs is the one a card links to.
+      if (row.productCount > current.productCount - row.productCount) current.code = row.code;
+    }
+    byGenre.set(canonical.genre, gamesOfGenre);
+  }
+
+  return [...byGenre.entries()]
+    .map(([id, gamesOfGenre]) => {
+      const list = [...gamesOfGenre.values()].sort(
+        (a, b) => b.productCount - a.productCount || a.sortOrder - b.sortOrder,
+      );
+      return {
+        id,
+        name: genreLabel(id),
+        gameCount: list.length,
+        productCount: list.reduce((total, game) => total + game.productCount, 0),
+        meetsThreshold: list.length >= HOMEPAGE_MIN_GAMES,
+        games: list.map(({ sortOrder: _sortOrder, ...game }) => game),
+      };
+    })
+    .sort((a, b) => b.gameCount - a.gameCount || a.name.localeCompare(b.name));
+}
+
+/** The genre list itself, so a client can render chips without inventing ids. */
+export function knownGenres(): Array<{ id: string; name: string }> {
+  return GENRES.map((genre) => ({ id: genre.id, name: genre.label }));
+}
+
+/** A section card: the edition row plus its parent, without the genre extras. */
+export interface CatalogueGame {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  imageUrl: string | null;
+  regionNote: string | null;
   bigCategoryId: number | null;
   bigCategoryName: string | null;
+  productCount: number;
+  minPriceMga: number | null;
 }
 
 export interface CatalogueSection {
@@ -132,6 +284,7 @@ export async function getGameByCode(ctx: ServiceContext, code: string) {
       id: gameProducts.id,
       name: gameProducts.name,
       description: gameProducts.description,
+      kind: gameProducts.kind,
       priceMga: gameProducts.priceMga,
       inStock: gameProducts.inStock,
       requirements: gameProducts.requirements,
@@ -140,6 +293,17 @@ export async function getGameByCode(ctx: ServiceContext, code: string) {
     .from(gameProducts)
     .where(and(eq(gameProducts.gameId, game.id), eq(gameProducts.isActive, true)))
     .orderBy(asc(gameProducts.sortOrder), asc(gameProducts.priceMga));
+
+  // Only the kinds this game actually sells, so a tab never opens on nothing.
+  const counts = new Map<ProductKind, number>();
+  for (const product of products) {
+    const kind = product.kind as ProductKind;
+    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  }
+  const kinds = PRODUCT_KINDS.filter((kind) => counts.has(kind)).map((kind) => ({
+    kind,
+    count: counts.get(kind) ?? 0,
+  }));
 
   // The sibling categories of the same game: the country or the server the player picks.
   const variants =
@@ -151,6 +315,7 @@ export async function getGameByCode(ctx: ServiceContext, code: string) {
           .where(and(eq(games.bigCategoryId, game.bigCategoryId), eq(games.isActive, true)))
           .orderBy(asc(games.name));
 
+  const canonical = allowedGame(game.bigCategoryId);
   return {
     id: game.id,
     code: game.code,
@@ -160,6 +325,11 @@ export async function getGameByCode(ctx: ServiceContext, code: string) {
     regionNote: game.regionNote,
     bigCategoryId: game.bigCategoryId,
     bigCategoryName: game.bigCategoryName,
+    genre: game.genre,
+    genreName: game.genre ? genreLabel(game.genre as GenreId) : null,
+    /** The canonical game this edition belongs to (name, slug, primary genre). */
+    canonical: canonical ?? null,
+    kinds,
     products,
     variants,
   };

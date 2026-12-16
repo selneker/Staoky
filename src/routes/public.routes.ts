@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { AppError } from '../lib/errors';
 import { parseQuery } from '../lib/validate';
 import type { AppBindings } from '../types';
-import { catalogueSections, getGameByCode, listGames } from '../services/catalog.service';
+import { GENRES, type GenreId } from '../catalog/allowed';
+import { catalogueSections, getGameByCode, listGames, listGenres } from '../services/catalog.service';
 import { listPlans } from '../services/subscriptions.service';
 import { loadEffectiveConfig } from '../services/settings.service';
 
@@ -27,10 +28,28 @@ routes.get('/health', async (c) => {
   });
 });
 
+const genreIds = GENRES.map((genre) => genre.id) as [GenreId, ...GenreId[]];
+
+/** Every edition on sale, filterable by genre, name or canonical game. */
 routes.get('/games', async (c) => {
-  const games = await listGames({ db: c.get('db'), config: c.get('config') });
+  const query = parseQuery(
+    new URL(c.req.url),
+    z.object({
+      genre: z.enum(genreIds).optional(),
+      q: z.string().trim().min(1).max(80).optional(),
+      big: z.coerce.number().int().positive().optional(),
+    }),
+  );
+  const games = await listGames({ db: c.get('db'), config: c.get('config') }, query);
   c.header('Cache-Control', 'public, max-age=60, s-maxage=300');
   return c.json({ games });
+});
+
+/** Genres with their canonical games: the homepage section reads this, counts included. */
+routes.get('/genres', async (c) => {
+  const genres = await listGenres({ db: c.get('db'), config: c.get('config') });
+  c.header('Cache-Control', 'public, max-age=120, s-maxage=600');
+  return c.json({ genres });
 });
 
 routes.get('/games/:code', async (c) => {
