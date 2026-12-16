@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import CommandButton from './CommandButton';
 import { GameCard } from './GameCard';
 import { markLabels, type CanonicalGame } from '@/lib/catalogue';
 
@@ -53,6 +54,17 @@ export function GameFilters({
 
   return (
     <>
+      {/* The search sits above the chips, and folds back to a pill when empty. */}
+      <div className="game-search">
+        <CommandButton
+          placeholder="Rechercher un jeu"
+          onQueryChange={setQuery}
+          shortcut="mod+k"
+        >
+          Rechercher un jeu
+        </CommandButton>
+      </div>
+
       <div className="filter-row" role="group" aria-label="Filtrer par famille">
         <button type="button" className="filter-chip" aria-pressed={active === null} onClick={() => setActive(null)}>
           Tous
@@ -68,19 +80,6 @@ export function GameFilters({
             {genre.name}
           </button>
         ))}
-      </div>
-
-      <div className="filter-search">
-        <label className="sr-only" htmlFor="game-search">
-          Rechercher un jeu
-        </label>
-        <input
-          id="game-search"
-          type="search"
-          value={query}
-          placeholder="Rechercher un jeu"
-          onChange={(event) => setQuery(event.target.value)}
-        />
       </div>
 
       {visible.length > 0 ? (
