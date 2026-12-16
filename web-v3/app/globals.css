@@ -2916,7 +2916,8 @@ svg {
   border-color: var(--border-strong);
 }
 
-.filter-chip[aria-pressed='true'] {
+.filter-chip[aria-pressed='true'],
+.filter-chip[aria-current='page'] {
   border-color: var(--ink);
   background: var(--ink);
   color: var(--canvas);
@@ -2984,6 +2985,12 @@ svg {
 
 .pack-card:hover {
   background: var(--card-hover);
+}
+
+/* The supplier says out of stock: the pack stays visible, it just cannot be bought. */
+.pack-card[data-unavailable='true'] {
+  opacity: 0.55;
+  pointer-events: none;
 }
 
 .pack-card-label {

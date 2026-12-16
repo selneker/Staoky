@@ -1,42 +1,52 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowRight, ArrowUpRight, Check, Clock, Shield } from '@/components/icons';
+import { ArrowUpRight, Check, Clock, Shield } from '@/components/icons';
+import { PackPicker } from '@/components/PackPicker';
 import { Faq } from '@/components/Faq';
-import { games, getGame, priceOf } from '@/data/catalog';
-import { ariary } from '@/lib/format';
+import { apiPublic } from '@/lib/api';
+import { artFor, markLabels, type ApiGameDetail } from '@/lib/catalogue';
+import { ariary, number } from '@/lib/format';
 
 type Params = { code: string };
 
-export function generateStaticParams(): Params[] {
-  return games.map((game) => ({ code: game.code }));
+async function loadGame(code: string) {
+  const result = await apiPublic<{ game: ApiGameDetail }>(`/v1/games/${encodeURIComponent(code)}`, 300);
+  return result.ok ? result.data.game : null;
 }
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { code } = await params;
-  const game = getGame(code);
+  const game = await loadGame(code);
   if (!game) return { title: 'Jeu introuvable' };
+  const name = game.canonical?.name ?? game.bigCategoryName ?? game.name;
+  const genre = game.genreName?.toLowerCase() ?? 'recharge mobile';
   return {
-    title: `${game.name} — packs`,
-    description: `${game.name} : packs de ${game.category.toLowerCase()} livrés sur votre identifiant. Prix en ariary, paiement mobile money.`,
+    title: `${name} — packs`,
+    description: `${name} : packs de ${genre} livrés sur votre identifiant. Prix en ariary, paiement mobile money.`,
   };
 }
 
 export default async function GamePage({ params }: { params: Promise<Params> }) {
   const { code } = await params;
-  const game = getGame(code);
+  const game = await loadGame(code);
   if (!game) notFound();
 
-  const lowest = Math.min(...game.packs.map((pack) => priceOf(pack.id).price));
+  const name = game.canonical?.name ?? game.bigCategoryName ?? game.name;
+  const art = artFor(game.canonical?.slug ?? null);
+  const [mark] = markLabels([name]);
+  const prices = game.products.map((product) => product.priceMga);
+  const lowest = prices.length > 0 ? Math.min(...prices) : null;
+  const editions = game.variants ?? [];
 
   const faq = [
     {
-      q: `Où trouver mon identifiant ${game.name} ?`,
+      q: `Où trouver mon identifiant ${name} ?`,
       a: 'Il s’affiche dans le menu du profil du jeu, sous le pseudo. Recopiez-le chiffre par chiffre : le champ est vérifié avant l’envoi, un caractère de trop fait échouer la recharge.',
     },
     {
       q: 'Le pack est-il crédité directement ?',
-      a: `Oui. Le pack part sur l’identifiant indiqué, sans code à saisir dans ${game.name}. La page de commande se met à jour dès la confirmation.`,
+      a: `Oui. Le pack part sur l’identifiant indiqué, sans code à saisir dans ${name}. La page de commande se met à jour dès la confirmation.`,
     },
     {
       q: 'Combien de temps faut-il compter ?',
@@ -51,23 +61,52 @@ export default async function GamePage({ params }: { params: Promise<Params> }) 
           ← Tous les jeux
         </Link>
         <div className="game-detail-art">
-          <img src={game.art} alt={`${game.name}, visuel officiel`} width={1600} height={1000} />
-          <span className="game-detail-art-scrim" aria-hidden="true" />
-          <span className="game-detail-badge">
-            <img src={game.icon} alt="" width={40} height={40} />
-          </span>
+          {art ? (
+            <img src={art} alt={`${name}, visuel officiel`} width={1600} height={1000} />
+          ) : (
+            <span className="game-art-plate" aria-hidden="true">
+              {mark}
+            </span>
+          )}
+          {/* The scrim exists to make a photo readable; a monogram plate needs none. */}
+          {art ? <span className="game-detail-art-scrim" aria-hidden="true" /> : null}
+          {art ? (
+            <span className="game-detail-badge">
+              <img src={art} alt="" width={40} height={40} />
+            </span>
+          ) : null}
         </div>
         <div className="game-detail-head">
           <div>
-            <h1>{game.name}</h1>
+            <h1>{name}</h1>
             <p>
-              {game.publisher} · {game.category}
+              {game.genreName ?? 'Jeu mobile'}
+              {editions.length > 1 ? ` · ${editions.length} éditions régionales` : ''}
             </p>
           </div>
         </div>
+
+        {game.regionNote ? <p className="game-detail-note">{game.regionNote}</p> : null}
+
+        {editions.length > 1 ? (
+          <div className="filter-row" aria-label="Éditions régionales">
+            {editions.map((edition) => (
+              <Link
+                className="filter-chip"
+                key={edition.code}
+                href={`/games/${edition.code}`}
+                aria-current={edition.code === game.code ? 'page' : undefined}
+              >
+                {edition.name}
+              </Link>
+            ))}
+          </div>
+        ) : null}
+
         <p className="game-detail-note">
-          Dès {ariary(lowest)} · {game.packs.length} packs affichés sur {game.players}. Livraison
-          automatique sur l’identifiant, suivi minute par minute.
+          {lowest !== null ? `Dès ${ariary(lowest)} · ` : ''}
+          {number(game.products.length)} packs disponibles sur cette édition. Livraison automatique
+          sur l’identifiant, suivi minute par minute.
         </p>
       </section>
 
@@ -84,24 +123,14 @@ export default async function GamePage({ params }: { params: Promise<Params> }) 
           </span>
         </div>
 
-        <div className="pack-grid">
-          {game.packs.map((pack) => {
-            const { price, oldPrice } = priceOf(pack.id);
-            return (
-              <Link className="pack-card" href={`/orders/ST-4821?pack=${pack.id}`} key={pack.id}>
-                <span className="pack-card-label">{pack.label}</span>
-                {pack.bonus ? <span className="pack-card-bonus">{pack.bonus}</span> : null}
-                <span className="pack-card-price">
-                  <strong>{ariary(price)}</strong>
-                  {oldPrice ? <s>{ariary(oldPrice)}</s> : null}
-                </span>
-                <span className="pack-card-cta">
-                  Commander <ArrowRight size={14} />
-                </span>
-              </Link>
-            );
-          })}
-        </div>
+        {game.products.length > 0 ? (
+          <PackPicker code={game.code} products={game.products} kinds={game.kinds} />
+        ) : (
+          <p className="game-card-meta">
+            Aucune offre disponible sur cette édition pour le moment. Choisissez une autre édition
+            ci-dessus.
+          </p>
+        )}
       </section>
 
       <section className="mcp-section">
@@ -127,28 +156,27 @@ export default async function GamePage({ params }: { params: Promise<Params> }) 
             </ol>
           </div>
           <aside className="game-side">
-            <h3>Autres jeux</h3>
+            <h3>Autres éditions</h3>
             <ul>
-              {games
-                .filter((item) => item.code !== game.code)
+              {editions
+                .filter((edition) => edition.code !== game.code)
                 .slice(0, 4)
-                .map((item) => (
-                  <li key={item.code}>
-                    <Link href={`/games/${item.code}`}>
-                      <img
-                        className="card-favicon"
-                        src={item.icon}
-                        alt=""
-                        width={24}
-                        height={24}
-                        loading="lazy"
-                        decoding="async"
-                      />
-                      <span>{item.name}</span>
+                .map((edition) => (
+                  <li key={edition.code}>
+                    <Link href={`/games/${edition.code}`}>
+                      <span>{edition.name}</span>
                       <ArrowUpRight size={12} />
                     </Link>
                   </li>
                 ))}
+              {editions.length <= 1 ? (
+                <li>
+                  <Link href="/games">
+                    <span>Tous les jeux</span>
+                    <ArrowUpRight size={12} />
+                  </Link>
+                </li>
+              ) : null}
             </ul>
           </aside>
         </div>
