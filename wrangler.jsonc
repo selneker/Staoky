@@ -30,7 +30,7 @@
         /* Temporary domain; swap for the independent domain without code changes. */
         "PUBLIC_BASE_URL": "https://api.staoky.fondeo.store",
         "APP_BASE_URL": "https://staoky.fondeo.store",
-        "CORS_ORIGINS": "https://staoky.fondeo.store,https://v3.staoky.fondeo.store",
+        "CORS_ORIGINS": "https://staoky.fondeo.store",
         "FX_USD_MGA": "4500",
         "TOPUP_MARGIN_MGA": "500",
         "FX_SAFETY_PERCENT": "2",
