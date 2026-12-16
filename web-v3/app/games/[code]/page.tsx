@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowUpRight, Check, Clock, Shield } from '@/components/icons';
+import { Check, Clock, Shield } from '@/components/icons';
 import { PackPicker } from '@/components/PackPicker';
 import { Faq } from '@/components/Faq';
 import { apiPublic } from '@/lib/api';
@@ -49,9 +49,12 @@ export default async function GamePage({ params }: { params: Promise<Params> }) 
   const name = game.canonical?.name ?? game.bigCategoryName ?? game.name;
   const art = artFor(game.canonical?.slug ?? null);
   const [mark] = markLabels([name]);
-  const prices = game.products.map((product) => product.priceMga);
+  // Every edition and its packs are already in the payload: the bar switches in place.
+  // An edition with nothing on sale is not a choice, it is a dead end.
+  const editions = (game.editions ?? []).filter((edition) => edition.products.length > 0);
+  const packs = editions.reduce((total, edition) => total + edition.products.length, 0);
+  const prices = editions.flatMap((edition) => edition.products.map((product) => product.priceMga));
   const lowest = prices.length > 0 ? Math.min(...prices) : null;
-  const editions = game.variants ?? [];
 
   const faq = [
     {
@@ -100,27 +103,15 @@ export default async function GamePage({ params }: { params: Promise<Params> }) 
           </div>
         </div>
 
-        {game.regionNote ? <p className="game-detail-note">{game.regionNote}</p> : null}
-
-        {editions.length > 1 ? (
-          <div className="filter-row" aria-label="Éditions régionales">
-            {editions.map((edition) => (
-              <Link
-                className="filter-chip"
-                key={edition.code}
-                href={`/games/${edition.code}`}
-                aria-current={edition.code === game.code ? 'page' : undefined}
-              >
-                {edition.name}
-              </Link>
-            ))}
-          </div>
+        {editions.length === 1 && game.regionNote ? (
+          <p className="game-detail-note">{game.regionNote}</p>
         ) : null}
 
         <p className="game-detail-note">
           {lowest !== null ? `Dès ${ariary(lowest)} · ` : ''}
-          {number(game.products.length)} packs disponibles sur cette édition. Livraison automatique
-          sur l’identifiant, suivi minute par minute.
+          {number(packs)} packs
+          {editions.length > 1 ? ` sur ${editions.length} éditions régionales` : ''}. Livraison
+          automatique sur l’identifiant, suivi minute par minute.
         </p>
       </section>
 
@@ -137,62 +128,35 @@ export default async function GamePage({ params }: { params: Promise<Params> }) 
           </span>
         </div>
 
-        {game.products.length > 0 ? (
-          <PackPicker code={game.code} products={game.products} kinds={game.kinds} />
+        {packs > 0 ? (
+          <PackPicker editions={editions} />
         ) : (
           <p className="game-card-meta">
-            Aucune offre disponible sur cette édition pour le moment. Choisissez une autre édition
-            ci-dessus.
+            Aucune offre disponible pour ce jeu pour le moment. Revenez bientôt.
           </p>
         )}
       </section>
 
       <section className="mcp-section">
         <div className="game-how">
-          <div>
-            <h2>Trois étapes, aucune inscription.</h2>
-            <ol className="game-how-steps">
-              <li>
-                <span>01</span>
-                <strong>Choisissez le pack</strong>
-                <p>Le montant en ariary est affiché, remise comprise.</p>
-              </li>
-              <li>
-                <span>02</span>
-                <strong>Payez par mobile money</strong>
-                <p>Orange Money, MVola ou Airtel Money : validation sur votre téléphone.</p>
-              </li>
-              <li>
-                <span>03</span>
-                <strong>Recevez le pack</strong>
-                <p>Crédit sur l’identifiant, suivi en direct et reçu dans le compte.</p>
-              </li>
-            </ol>
-          </div>
-          <aside className="game-side">
-            <h3>Autres éditions</h3>
-            <ul>
-              {editions
-                .filter((edition) => edition.code !== game.code)
-                .slice(0, 4)
-                .map((edition) => (
-                  <li key={edition.code}>
-                    <Link href={`/games/${edition.code}`}>
-                      <span>{edition.name}</span>
-                      <ArrowUpRight size={12} />
-                    </Link>
-                  </li>
-                ))}
-              {editions.length <= 1 ? (
-                <li>
-                  <Link href="/games">
-                    <span>Tous les jeux</span>
-                    <ArrowUpRight size={12} />
-                  </Link>
-                </li>
-              ) : null}
-            </ul>
-          </aside>
+          <h2>Trois étapes, aucune inscription.</h2>
+          <ol className="game-how-steps">
+            <li>
+              <span>01</span>
+              <strong>Choisissez le pack</strong>
+              <p>Le montant en ariary est affiché, remise comprise.</p>
+            </li>
+            <li>
+              <span>02</span>
+              <strong>Payez par mobile money</strong>
+              <p>Orange Money, MVola ou Airtel Money : validation sur votre téléphone.</p>
+            </li>
+            <li>
+              <span>03</span>
+              <strong>Recevez le pack</strong>
+              <p>Crédit sur l’identifiant, suivi en direct et reçu dans le compte.</p>
+            </li>
+          </ol>
         </div>
       </section>
 

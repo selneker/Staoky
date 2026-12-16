@@ -24,7 +24,7 @@ const askedFields = (requirements) => askedFieldLabels(requirements);
 
 <ShopLayout title={game ? fr.game.title.replace('{name}', game.name) : `${fr.brand}`} description={game?.description ?? fr.game.notFound}>
   {game ? (
-    <BuyPanel client:load gameName={game.name} products={game.products} initialProductId={initialProductId} />
+    <BuyPanel client:load gameName={game.name} gameId={game.id} products={game.products} initialProductId={initialProductId} />
   ) : null}
   <div class="container page">
     {game ? (

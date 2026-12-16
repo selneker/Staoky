@@ -6,6 +6,7 @@ import { priceWithMargin } from '../lib/money';
 import { createSupplierClient, type SupplierClient, type SupplierRequirement } from '../integrations/s2u';
 import { GENRES, allowedGame, filterSupplierCatalog, genreLabel, type GenreId } from '../catalog/allowed';
 import { PRODUCT_KINDS, classifyKind, type ProductKind } from '../catalog/kind';
+import { regionLabel } from '../catalog/region';
 import type { ServiceContext } from './context';
 import { deleteSetting, getSetting, loadEffectiveConfig, saveSetting } from './settings.service';
 
@@ -271,6 +272,102 @@ export async function catalogueSections(
   });
 }
 
+/** What a pack shows in a grid: no supplier internals, only what the card prints. */
+export interface EditionProduct {
+  id: string;
+  name: string;
+  description: string | null;
+  kind: ProductKind;
+  priceMga: number;
+  inStock: boolean;
+}
+
+/**
+ * One regional edition of a canonical game, with the packs it sells. The detail
+ * page owns the choice: everything it needs to switch region is already here, so
+ * no request runs per selection.
+ */
+export interface GameEdition {
+  code: string;
+  name: string;
+  /** Display name: the region alone when the mapping is reliable, else the supplier label. */
+  regionLabel: string;
+  regionNote: string | null;
+  kinds: Array<{ kind: ProductKind; count: number }>;
+  products: EditionProduct[];
+}
+
+/** The kinds a set of packs actually sells, in the site's order. */
+function countKinds(products: ReadonlyArray<{ kind: string }>): Array<{ kind: ProductKind; count: number }> {
+  const counts = new Map<ProductKind, number>();
+  for (const product of products) {
+    const kind = product.kind as ProductKind;
+    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  }
+  return PRODUCT_KINDS.filter((kind) => counts.has(kind)).map((kind) => ({ kind, count: counts.get(kind) ?? 0 }));
+}
+
+/**
+ * Every active edition of a game and its packs. `scope` is the parent when the row
+ * has one, and the row itself otherwise: a catalogue entry the supplier never gave
+ * a parent still gets a page.
+ */
+async function loadEditions(
+  ctx: ServiceContext,
+  scope: { bigCategoryId: number | null; gameId: string },
+): Promise<GameEdition[]> {
+  const rows = await ctx.db
+    .select({
+      code: games.code,
+      name: games.name,
+      regionNote: games.regionNote,
+      productId: gameProducts.id,
+      productName: gameProducts.name,
+      description: gameProducts.description,
+      kind: gameProducts.kind,
+      priceMga: gameProducts.priceMga,
+      inStock: gameProducts.inStock,
+    })
+    .from(games)
+    .leftJoin(gameProducts, and(eq(gameProducts.gameId, games.id), eq(gameProducts.isActive, true)))
+    .where(
+      and(
+        eq(games.isActive, true),
+        scope.bigCategoryId === null ? eq(games.id, scope.gameId) : eq(games.bigCategoryId, scope.bigCategoryId),
+      ),
+    )
+    .orderBy(asc(games.sortOrder), asc(games.name), asc(gameProducts.sortOrder), asc(gameProducts.priceMga));
+
+  const byCode = new Map<string, GameEdition>();
+  for (const row of rows) {
+    const edition =
+      byCode.get(row.code) ??
+      ({
+        code: row.code,
+        name: row.name,
+        regionLabel: regionLabel(row.name),
+        regionNote: row.regionNote,
+        kinds: [],
+        products: [],
+      } satisfies GameEdition);
+
+    if (row.productId !== null && row.productName !== null && row.priceMga !== null && row.inStock !== null) {
+      edition.products.push({
+        id: row.productId,
+        name: row.productName,
+        description: row.description,
+        kind: row.kind as ProductKind,
+        priceMga: row.priceMga,
+        inStock: row.inStock,
+      });
+    }
+    byCode.set(row.code, edition);
+  }
+
+  for (const edition of byCode.values()) edition.kinds = countKinds(edition.products);
+  return [...byCode.values()];
+}
+
 export async function getGameByCode(ctx: ServiceContext, code: string) {
   const [game] = await ctx.db
     .select()
@@ -295,25 +392,20 @@ export async function getGameByCode(ctx: ServiceContext, code: string) {
     .orderBy(asc(gameProducts.sortOrder), asc(gameProducts.priceMga));
 
   // Only the kinds this game actually sells, so a tab never opens on nothing.
-  const counts = new Map<ProductKind, number>();
-  for (const product of products) {
-    const kind = product.kind as ProductKind;
-    counts.set(kind, (counts.get(kind) ?? 0) + 1);
-  }
-  const kinds = PRODUCT_KINDS.filter((kind) => counts.has(kind)).map((kind) => ({
-    kind,
-    count: counts.get(kind) ?? 0,
-  }));
+  const kinds = countKinds(products);
 
-  // The sibling categories of the same game: the country or the server the player picks.
-  const variants =
-    game.bigCategoryId === null
-      ? []
-      : await ctx.db
-          .select({ code: games.code, name: games.name, regionNote: games.regionNote })
-          .from(games)
-          .where(and(eq(games.bigCategoryId, game.bigCategoryId), eq(games.isActive, true)))
-          .orderBy(asc(games.name));
+  // The sibling categories of the same game: the edition the player picks, each
+  // with its own packs. One query, so the detail page switches region in place
+  // instead of asking the Worker for a render per selection.
+  const editions = await loadEditions(ctx, { bigCategoryId: game.bigCategoryId, gameId: game.id });
+
+  // The light list older clients read: the same editions, without the packs.
+  const variants = editions.map((edition) => ({
+    code: edition.code,
+    name: edition.name,
+    regionNote: edition.regionNote,
+    regionLabel: edition.regionLabel,
+  }));
 
   const canonical = allowedGame(game.bigCategoryId);
   return {
@@ -332,6 +424,7 @@ export async function getGameByCode(ctx: ServiceContext, code: string) {
     kinds,
     products,
     variants,
+    editions,
   };
 }
 
