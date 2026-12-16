@@ -1,24 +1,15 @@
 import type { Metadata, Viewport } from 'next';
-import localFont from 'next/font/local';
+import { GeistMono } from 'geist/font/mono';
+import { GeistSans } from 'geist/font/sans';
+import { GeistSerif } from 'geist/font/serif/variable';
 import './globals.css';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { ReviewPrompt } from '@/components/ReviewPrompt';
 
-const inter = localFont({
-  src: '../public/fonts/inter-latin-wght.woff2',
-  weight: '100 900',
-  display: 'swap',
-  variable: '--font-inter',
-});
-
-// header only: the site body keeps Inter, the nav follows the reference's Geist
-const geist = localFont({
-  src: '../public/fonts/geist-sans-latin-wght.woff2',
-  weight: '100 900',
-  display: 'swap',
-  variable: '--font-geist-sans',
-});
+// Official Geist family, self-hosted by next/font. Sans is the UI face, Mono
+// carries identifiers and references, Serif is the single editorial accent.
+// Geist Pixel is decorative only and is deliberately not loaded.
 
 export const metadata: Metadata = {
   title: {
@@ -54,7 +45,11 @@ const themeScript = `(function(){try{var t=localStorage.getItem('staoky-theme');
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fr" className={`${inter.variable} ${geist.variable}`} suppressHydrationWarning>
+    <html
+      lang="fr"
+      className={`${GeistSans.variable} ${GeistMono.variable} ${GeistSerif.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>

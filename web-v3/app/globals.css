@@ -21,14 +21,26 @@
   --brand-blue-tint: color-mix(in srgb, #007aff 20%, #ffffff);
   --focus: #0285f7;
 
-  /* type */
-  --ui-font: var(--font-inter), Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  /* type — official Geist family: sans for the UI, mono for identifiers,
+     serif for the one editorial accent */
+  --ui-font: var(--font-geist-sans), 'Geist Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --mono-font: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, 'Courier New', monospace;
+  --serif-font: var(--font-geist-serif), Georgia, 'Times New Roman', serif;
   --ui-text-size: 14px;
   --ui-text-leading: 20px;
   --ui-label-size: 13px;
   --ui-label-leading: 20px;
   --ui-text-weight: 450;
   --ui-action-weight: 500;
+
+  /* compact pill system: one geometry for every button, tab and chip */
+  --pill-h: 40px;
+  --pill-h-sm: 38px;
+  --pill-pad-x: 15px;
+  --pill-gap: 8px;
+  --pill-icon: 15px;
+  --pill-font-size: 13px;
+  --pill-font-weight: 400;
 
   /* layout */
   --page-gutter: 80px;
@@ -105,7 +117,6 @@ body {
   line-height: 1.4;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  font-feature-settings: 'cv11', 'ss01';
 }
 
 h1,
@@ -153,7 +164,6 @@ svg {
 :where(a, button, input, [tabindex]):focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 3px;
-  border-radius: 6px;
 }
 
 :where([id]) {
@@ -176,6 +186,13 @@ svg {
   flex: none;
 }
 
+/* Geist Mono earns its place on identifiers and references only */
+.mono {
+  font-family: var(--mono-font);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
 /* ------------------------------ shared ---------------------------- */
 
 /* CTA taken from shadcnspace hero-01: a dark pill with a circular arrow
@@ -188,24 +205,24 @@ svg {
 }
 
 .primary-pill {
-  --cta-h: 44px;
-  --cta-icon: 16px;
+  --cta-h: var(--pill-h);
+  --cta-icon: var(--pill-icon);
   --cta-circle: var(--canvas);
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--pill-gap);
   height: var(--cta-h);
   min-height: var(--cta-h);
-  padding: 0 calc(var(--cta-h) + 8px) 0 22px;
+  padding: 0 calc(var(--cta-h) + 6px) 0 var(--pill-pad-x);
   border-radius: 999px;
   background: var(--ink);
   color: var(--canvas);
-  font-size: 14px;
-  font-weight: 500;
+  font-size: var(--pill-font-size);
+  font-weight: var(--pill-font-weight);
   line-height: 20px;
-  letter-spacing: -0.09px;
+  letter-spacing: -0.01em;
   flex: none;
   white-space: nowrap;
   overflow: hidden;
@@ -235,7 +252,7 @@ svg {
 
 .primary-pill:hover {
   background: #303133;
-  padding: 0 22px 0 calc(var(--cta-h) + 8px);
+  padding: 0 var(--pill-pad-x) 0 calc(var(--cta-h) + 6px);
 }
 
 .primary-pill:hover::after {
@@ -284,6 +301,59 @@ svg {
   background: var(--card-hover);
 }
 
+/* destructive: same geometry, error fill taken from the review tokens */
+.primary-pill.primary-pill--danger {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+.primary-pill.primary-pill--danger:hover {
+  background: color-mix(in srgb, var(--danger) 84%, #000000);
+}
+
+:root[data-theme='dark'] .primary-pill.primary-pill--danger {
+  background: var(--danger);
+  color: #0a0a0a;
+}
+
+:root[data-theme='dark'] .primary-pill.primary-pill--danger:hover {
+  background: color-mix(in srgb, var(--danger) 84%, #ffffff);
+}
+
+/* disabled keeps the pill shape but drops the hover choreography */
+.primary-pill:disabled,
+.primary-pill[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.primary-pill:disabled:hover,
+.primary-pill[aria-disabled='true']:hover {
+  background: var(--ink);
+  padding: 0 calc(var(--cta-h) + 6px) 0 var(--pill-pad-x);
+}
+
+.primary-pill:disabled:hover::after,
+.primary-pill[aria-disabled='true']:hover::after {
+  right: 4px;
+  transform: none;
+}
+
+.primary-pill.primary-pill--danger:disabled:hover,
+.primary-pill.primary-pill--danger[aria-disabled='true']:hover {
+  background: var(--danger);
+}
+
+:root[data-theme='dark'] .primary-pill:disabled:hover,
+:root[data-theme='dark'] .primary-pill[aria-disabled='true']:hover {
+  background: var(--ink);
+}
+
+:root[data-theme='dark'] .primary-pill.primary-pill--danger:disabled:hover,
+:root[data-theme='dark'] .primary-pill.primary-pill--danger[aria-disabled='true']:hover {
+  background: var(--danger);
+}
+
 /* ------------------------------ header ---------------------------- */
 /* fourmula.ai header: the brand on the left, one floating pill in the middle
    (menu, theme, scroll progress) and the account + CTA on the right. The pill
@@ -314,7 +384,7 @@ svg {
   width: 100%;
   padding: 20px var(--hd-gutter);
   background: transparent;
-  font-family: var(--font-geist-sans), Inter, sans-serif;
+  font-family: var(--ui-font);
 }
 
 :root[data-theme='dark'] .app-site-header {
@@ -443,8 +513,8 @@ svg {
 .hd-theme {
   display: grid;
   place-items: center;
-  width: 27px;
-  height: 27px;
+  width: 32px;
+  height: 32px;
   flex: none;
   border: 1px solid var(--hd-chip);
   border-radius: 999px;
@@ -471,8 +541,8 @@ svg {
 .hd-prc {
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 27px;
+  width: 52px;
+  height: 32px;
   flex: none;
   border-radius: 999px;
   background: var(--hd-chip);
@@ -490,8 +560,8 @@ svg {
 .hd-account {
   display: grid;
   place-items: center;
-  width: 27px;
-  height: 27px;
+  width: 32px;
+  height: 32px;
   flex: none;
   border: 1px solid var(--hd-ring);
   border-radius: 999px;
@@ -507,14 +577,14 @@ svg {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 36px;
-  padding: 0 20px;
+  height: var(--pill-h-sm);
+  padding: 0 16px;
   border-radius: 999px;
   background: var(--hd-cta);
   color: var(--hd-cta-fg);
-  font-size: 14px;
-  font-weight: 500;
-  letter-spacing: -0.02em;
+  font-size: var(--pill-font-size);
+  font-weight: var(--pill-font-weight);
+  letter-spacing: -0.01em;
   white-space: nowrap;
   transition: opacity 0.2s;
 }
@@ -634,13 +704,12 @@ svg {
   transform: translateY(-50%);
 }
 
-/* the global focus ring squares off; these controls are capsules */
+/* tighter ring inside the header capsules */
 .hd-pill :focus-visible,
 .header-right :focus-visible,
 .hd-auth :focus-visible,
 .hd-link:focus-visible {
   outline-offset: 2px;
-  border-radius: 999px;
 }
 
 .hd-auth {
@@ -820,7 +889,7 @@ svg {
 }
 
 .hero-title em {
-  font-family: Georgia, 'Source Serif 4', 'Times New Roman', serif;
+  font-family: var(--serif-font);
   font-style: italic;
   font-weight: 400;
   letter-spacing: -0.025em;
@@ -844,9 +913,9 @@ svg {
 }
 
 .hero-cta {
-  --cta-h: 48px;
-  --cta-icon: 18px;
-  font-size: 15px;
+  --cta-h: var(--pill-h);
+  --cta-icon: 16px;
+  font-size: 14px;
 }
 
 .hero-proof {
@@ -1633,8 +1702,8 @@ svg {
 }
 
 .cmp-cta {
-  --cta-h: 40px;
-  --cta-icon: 15px;
+  --cta-h: var(--pill-h-sm);
+  --cta-icon: 14px;
   max-width: calc(100% - 16px);
 }
 
@@ -1681,7 +1750,7 @@ svg {
   }
 
   .cmp-cta-wide {
-    --cta-h: 44px;
+    --cta-h: var(--pill-h-sm);
     width: 100%;
     max-width: 340px;
   }
@@ -1787,13 +1856,13 @@ svg {
 }
 
 .sm-calc-switch button {
-  padding: 0 13px;
+  padding: 0 14px;
   min-height: 30px;
   border-radius: 999px;
   color: var(--secondary);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 22px;
+  font-size: var(--pill-font-size);
+  font-weight: var(--pill-font-weight);
+  line-height: 20px;
   transition: color 0.16s, background-color 0.16s;
 }
 
@@ -1804,6 +1873,7 @@ svg {
 .sm-calc-switch button.is-active {
   background: var(--canvas);
   color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 
 .sm-calc-sliders {
@@ -2018,8 +2088,8 @@ svg {
 }
 
 .sm-calc-pricing-link {
-  --cta-h: 40px;
-  --cta-icon: 15px;
+  --cta-h: var(--pill-h-sm);
+  --cta-icon: 14px;
   margin-left: auto;
 }
 
@@ -2346,10 +2416,10 @@ svg {
 }
 
 .scene-cta {
-  --cta-h: 40px;
-  --cta-icon: 15px;
+  --cta-h: var(--pill-h-sm);
+  --cta-icon: 14px;
   margin-left: auto;
-  font-size: 13px;
+  font-size: var(--pill-font-size);
 }
 
 .sm-agent-chat {
@@ -2470,7 +2540,7 @@ svg {
 }
 
 .mcp-final-cta > .primary-pill {
-  --cta-h: 44px;
+  --cta-h: var(--pill-h);
 }
 
 .agent-orbit {
@@ -2780,28 +2850,33 @@ svg {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
+  gap: var(--pill-gap);
   margin-top: 24px;
 }
 
 .filter-chip {
   display: inline-flex;
   align-items: center;
-  min-height: 34px;
-  padding: 0 14px;
+  justify-content: center;
+  min-height: var(--pill-h-sm);
+  padding: 0 var(--pill-pad-x);
+  border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--section-surface);
   color: var(--secondary);
-  font-size: 13px;
-  font-weight: 500;
-  transition: color 0.16s, background-color 0.16s;
+  font-size: var(--pill-font-size);
+  font-weight: var(--pill-font-weight);
+  line-height: 1.2;
+  transition: color 0.16s, background-color 0.16s, border-color 0.16s;
 }
 
 .filter-chip:hover {
   color: var(--ink);
+  border-color: var(--border-strong);
 }
 
 .filter-chip[aria-pressed='true'] {
+  border-color: var(--ink);
   background: var(--ink);
   color: var(--canvas);
 }
@@ -3059,7 +3134,7 @@ svg {
   background: var(--canvas);
   color: var(--ink);
   font-family: inherit;
-  font-size: 15px;
+  font-size: 16px;
 }
 
 .field input::placeholder {
@@ -3073,12 +3148,12 @@ svg {
 }
 
 .form-shell .primary-pill {
-  --cta-h: 44px;
+  --cta-h: var(--pill-h);
   margin-top: 4px;
 }
 
 .form-done-link {
-  --cta-h: 44px;
+  --cta-h: var(--pill-h);
   margin-top: 18px;
 }
 
@@ -3157,10 +3232,23 @@ svg {
 }
 
 .account-tile a {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: var(--pill-h-sm);
   margin-top: auto;
+  padding: 0 var(--pill-pad-x);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
   color: var(--ink);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--pill-font-size);
+  font-weight: var(--pill-font-weight);
+  transition: background-color 0.16s, border-color 0.16s;
+}
+
+.account-tile a:hover {
+  border-color: var(--ink);
+  background: var(--card-hover);
 }
 
 /* ------------------------------ responsive ------------------------ */
@@ -3692,11 +3780,23 @@ svg {
 }
 
 .form-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   align-self: center;
+  min-height: var(--pill-h-sm);
+  padding: 0 var(--pill-pad-x);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
   color: var(--secondary);
-  font-size: 12.5px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  font-size: var(--pill-font-size);
+  font-weight: var(--pill-font-weight);
+  transition: color 0.16s, border-color 0.16s;
+}
+
+.form-back:hover {
+  color: var(--ink);
+  border-color: var(--ink);
 }
 
 .order-list {
@@ -3725,7 +3825,9 @@ svg {
 
 .order-row-id {
   color: var(--muted);
-  font-size: 12.5px;
+  font-family: var(--mono-font);
+  font-size: 12px;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -3909,19 +4011,21 @@ svg {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--pill-gap);
   width: 100%;
-  min-height: 40px;
+  min-height: var(--pill-h-sm);
   margin-top: 16px;
+  border: 1px solid var(--border-strong);
   border-radius: 999px;
   background: var(--section-surface);
   color: var(--ink);
-  font-size: 13px;
-  font-weight: 500;
-  transition: background-color 0.16s;
+  font-size: var(--pill-font-size);
+  font-weight: var(--pill-font-weight);
+  transition: background-color 0.16s, border-color 0.16s;
 }
 
 .order-receipt-download:hover {
+  border-color: var(--ink);
   background: var(--card-hover);
 }
 
@@ -4169,6 +4273,9 @@ svg {
 }
 
 .review-later {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--pill-h-sm);
   border: 0;
   background: none;
   padding: 0;

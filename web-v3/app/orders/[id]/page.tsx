@@ -61,7 +61,7 @@ export default async function OrderPage({ params }: { params: Promise<Params> })
               </div>
               <div>
                 <dt>Identifiant</dt>
-                <dd>884 221 007</dd>
+                <dd className="mono">884 221 007</dd>
               </div>
               <div>
                 <dt>Paiement</dt>
@@ -73,7 +73,7 @@ export default async function OrderPage({ params }: { params: Promise<Params> })
               </div>
               <div>
                 <dt>Référence</dt>
-                <dd>{id}</dd>
+                <dd className="mono">{id}</dd>
               </div>
             </dl>
             <button className="order-receipt-download" type="button">

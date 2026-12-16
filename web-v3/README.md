@@ -15,8 +15,10 @@ content is Staoky's.
 - **Tokens**: every colour, size, radius and spacing value in `app/globals.css` was
   measured on stylemoth.com at 1440 px and 390 px (computed styles + its real CSS),
   then transcribed. No generic scale was invented.
-- **Font**: Inter Variable, self-hosted (`public/fonts/inter-latin-wght.woff2`,
-  weights 100–900), declared once in `app/layout.tsx` through `next/font/local`.
+- **Font**: the official Geist family through the `geist` package and
+  `next/font/local` (self-hosted): Geist Sans for the UI, Geist Mono for
+  identifiers and references, Geist Serif for the single editorial accent in the
+  hero. Geist Pixel is decorative only and is not loaded.
 
 ## Routes
 
@@ -37,13 +39,14 @@ integration.
 ## The CTA
 
 Every button-shaped call to action (`.primary-pill`, plus the secondary
-`collection-mcp-guide` variant and the order-scene CTA) uses the shadcnspace
-hero-01 button: a 44 px pill with a circular badge holding an arrow. On hover the
+`collection-mcp-guide` variant, the destructive `primary-pill--danger` variant and
+the order-scene CTA) uses the shadcnspace hero-01 button: a compact 40 px pill
+(38 px for the small contexts) with a circular badge holding an arrow. On hover the
 badge slides to the other end and turns 45°, the label slides the opposite way.
 The badge is drawn in CSS (`::after`) so the markup only carries the label; the
-arrow file swaps with the theme because the badge is canvas-coloured. Size comes
-from `--cta-h`, so the header pill is 36 px and the hero CTA 48 px from the same
-rules.
+arrow file swaps with the theme because the badge is canvas-coloured. Geometry
+comes from the `--pill-*` tokens, so the header CTA, the filters, the segmented
+controls, the auth form and the account links share one language.
 
 ## Comparison table
 
