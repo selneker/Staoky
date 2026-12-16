@@ -25,6 +25,7 @@ import { syncCatalog } from '../services/catalog.service';
 import { reconcileSupplierOrder, submitOrderDelivery } from '../services/delivery.service';
 import { confirmAndApply, rejectPayment, recordRefund } from '../services/payments.service';
 import { getDashboard, profitSeries, revenueSeries } from '../services/reporting.service';
+import { artworkAudit, resolveArtworkBatch } from '../services/artwork.service';
 import { listReviewsForAdmin } from '../services/reviews.service';
 import { loadEffectiveConfig, listSettings, saveSetting } from '../services/settings.service';
 import { matchEventManually, listPaymentEvents } from '../services/sms-ingest.service';
@@ -892,6 +893,18 @@ routes.get('/subscriptions/:id/selections', async (c) => {
     .innerJoin(games, eq(subscriptionGameSelections.gameId, games.id))
     .where(eq(subscriptionGameSelections.subscriptionId, id));
   return c.json({ selections: rows });
+});
+
+/** The artwork registry, as an audit: what matched, what is missing, what a human must look at. */
+routes.get('/artwork', async (c) => {
+  const audit = await artworkAudit(c.get('db'));
+  return c.json({ audit });
+});
+
+/** One bounded batch on demand, for a first fill without waiting for the cron. */
+routes.post('/artwork/resolve', async (c) => {
+  const report = await resolveArtworkBatch({ db: c.get('db'), config: c.get('config') });
+  return c.json({ report });
 });
 
 export default routes;

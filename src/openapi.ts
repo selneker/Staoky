@@ -112,6 +112,15 @@ const schemas: Record<string, Schema> = {
       minPriceMga: { type: ['integer', 'null'] },
     },
   },
+  Artwork: {
+    type: 'object',
+    description: 'Confirmed IGDB artwork for one canonical game, shared by all its editions',
+    properties: {
+      coverImage: { type: ['string', 'null'], description: 'Landscape image for cards and the detail hero' },
+      iconImage: { type: ['string', 'null'], description: 'Square box art for compact icons' },
+      imageStatus: { type: 'string', enum: ['verified'], description: 'Only verified artwork is published' },
+    },
+  },
   Product: {
     type: 'object',
     properties: {
@@ -208,7 +217,15 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.staoky.fondeo.
           { name: 'q', in: 'query', schema: { type: 'string' }, description: 'Case-insensitive match on the game name' },
           { name: 'big', in: 'query', schema: { type: 'integer' }, description: 'One canonical game, by supplier parent id' },
         ],
-        responses: { '200': ok('Games with product counts and starting price', { type: 'object', properties: { games: { type: 'array', items: ref('Game') } } }) },
+        responses: {
+          '200': ok('Games with product counts and starting price', {
+            type: 'object',
+            properties: {
+              games: { type: 'array', items: ref('Game') },
+              artwork: { type: 'object', description: 'Confirmed artwork by canonical slug', additionalProperties: ref('Artwork') },
+            },
+          }),
+        },
       },
     },
     '/v1/genres': {
@@ -219,6 +236,7 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.staoky.fondeo.
           '200': ok('Genre counts', {
             type: 'object',
             properties: {
+              artwork: { type: 'object', description: 'Confirmed artwork by canonical slug', additionalProperties: ref('Artwork') },
               genres: {
                 type: 'array',
                 items: {
@@ -259,6 +277,7 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.staoky.fondeo.
           '200': ok('Game detail', {
             type: 'object',
             properties: {
+              artwork: { type: 'object', description: 'Confirmed artwork by canonical slug', additionalProperties: ref('Artwork') },
               game: {
                 allOf: [
                   ref('Game'),
@@ -687,6 +706,12 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.staoky.fondeo.
     get: admin('Daily revenue, cost and margin', {
       parameters: [{ name: 'days', in: 'query', schema: { type: 'integer', default: 30 } }],
     }),
+  };
+  paths['/v1/admin/artwork'] = {
+    get: admin('Artwork registry audit: matched, incomplete, missing, needing review'),
+  };
+  paths['/v1/admin/artwork/resolve'] = {
+    post: admin('Resolve one bounded batch of missing artwork from IGDB'),
   };
   paths['/v1/admin/customers'] = {
     get: admin('List customers', { parameters: [...pageParams, { name: 'search', in: 'query', schema: { type: 'string' } }, { name: 'status', in: 'query', schema: { type: 'string' } }] }),

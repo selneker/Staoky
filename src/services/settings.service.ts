@@ -8,7 +8,8 @@ export type SettingKey =
   | 'orange_money_number'
   | 'orange_money_name'
   | 'catalog_sync'
-  | 'reviews_min_orders';
+  | 'reviews_min_orders'
+  | 'game_artwork';
 
 interface EffectiveConfig {
   fxUsdMga: number;
