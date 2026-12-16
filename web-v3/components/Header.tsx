@@ -188,10 +188,7 @@ export function Header() {
                           href={link.href}
                           onClick={() => setOpen(false)}
                         >
-                          <span className="hd-roll">
-                            <span>{link.label}</span>
-                            <span aria-hidden="true">{link.label}</span>
-                          </span>
+                          <span className="hd-label">{link.label}</span>
                         </Link>
                       </li>
                     ))}

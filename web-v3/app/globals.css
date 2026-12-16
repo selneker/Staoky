@@ -695,22 +695,23 @@ svg {
   font-size: 12px;
 }
 
-/* the window sits on the roll, not on the link, so the link keeps its focus ring */
-.hd-roll {
-  display: block;
-  height: 1.5em;
-  overflow: hidden;
-  transition: transform 0.36s var(--hd-ease);
+/* The label carries a drawn underline instead of a rolling copy: it wipes in from
+   the right on hover and stays under the text while the finger holds it. */
+.hd-label {
+  display: inline-block;
+  padding-bottom: 2px;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: bottom right;
+  background-size: 0 2px;
+  transition: background-size 0.3s var(--hd-ease);
 }
 
-.hd-roll > span {
-  display: block;
-  height: 1.5em;
-}
-
-.hd-link:hover .hd-roll,
-.hd-link:focus-visible .hd-roll {
-  transform: translateY(-50%);
+.hd-link:hover .hd-label,
+.hd-link:active .hd-label,
+.hd-link:focus-visible .hd-label {
+  background-position: bottom left;
+  background-size: 100% 2px;
 }
 
 /* tighter ring inside the header capsules */
@@ -818,7 +819,7 @@ svg {
   .hd-panel[data-open='true'],
   .hd-section,
   .hd-panel[data-open='true'] .hd-section,
-  .hd-roll,
+  .hd-label,
   .hd-bars i {
     transition-duration: 1ms;
     transition-delay: 0s;
