@@ -2934,6 +2934,7 @@ svg {
   color: var(--canvas);
 }
 
+
 .filter-search {
   display: flex;
   justify-content: center;
@@ -3065,6 +3066,88 @@ svg {
 
 .cmd-input::placeholder {
   color: color-mix(in srgb, var(--canvas) 60%, transparent);
+}
+
+/*
+ * On a phone the genre row scrolls sideways instead of stacking into three rows:
+ * same pills as the game detail's offer bar, same 32 px line. Desktop keeps the
+ * centred wrapping row it had.
+ */
+@media (max-width: 760px) {
+  .filter-row {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 6px;
+    margin-top: 8px;
+    padding-block: 6px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .filter-row::-webkit-scrollbar {
+    display: none;
+  }
+
+  .filter-row .filter-chip {
+    flex: 0 0 auto;
+    min-height: 32px;
+    padding: 0 12px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+
+  .game-search {
+    margin-bottom: 12px;
+  }
+
+  .cmd-root,
+  .cmd-trigger {
+    height: 32px;
+  }
+
+  .cmd-trigger {
+    gap: 8px;
+    padding: 0 8px 0 12px;
+    font-size: 13px;
+  }
+
+  .cmd-field {
+    gap: 8px;
+    padding: 0 8px 0 12px;
+  }
+
+  .cmd-icon {
+    width: 14px;
+    height: 14px;
+  }
+
+  .cmd-key {
+    height: 18px;
+    min-width: 18px;
+    padding: 0 5px;
+    font-size: 10px;
+  }
+}
+
+/* The pill stays 32 px on a phone, the finger gets 44 px: the hit area grows inside
+   the row's own padding, so the scroll box does not clip it. */
+@media (pointer: coarse) {
+  .filter-row .filter-chip {
+    position: relative;
+  }
+
+  .filter-row .filter-chip::after {
+    content: '';
+    position: absolute;
+    inset: -6px 0;
+  }
+}
+
+/* The filter bar sits close to the cards it filters: one gap, not zero. */
+.filter-row + .game-grid {
+  margin-top: 20px;
 }
 
 .game-grid {
