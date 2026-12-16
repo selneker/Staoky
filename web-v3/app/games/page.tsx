@@ -11,12 +11,11 @@ export const metadata: Metadata = {
   description: 'Tout le catalogue mobile : jeux, éditions régionales et packs, prix en ariary.',
 };
 
-export default async function GamesPage({ searchParams }: { searchParams: Promise<{ genre?: string }> }) {
-  const { genre: requestedGenre } = await searchParams;
+export default async function GamesPage() {
   // The whole catalogue, not a page of it: the filter and the search run in the browser.
   const [gamesResult, genresResult] = await Promise.all([
-    apiPublic<{ games: ApiGame[] }>('/v1/games', 300),
-    apiPublic<{ genres: ApiGenre[] }>('/v1/genres', 300),
+    apiPublic<{ games: ApiGame[] }>('/v1/games'),
+    apiPublic<{ genres: ApiGenre[] }>('/v1/genres'),
   ]);
 
   const games = groupByCanonical(gamesResult.ok ? gamesResult.data.games : []);
@@ -24,7 +23,6 @@ export default async function GamesPage({ searchParams }: { searchParams: Promis
     ? genresResult.data.genres.map((genre) => ({ id: genre.id, name: genre.name }))
     : [];
   const packCount = games.reduce((total, game) => total + game.productCount, 0);
-  const initialGenre = genres.some((genre) => genre.id === requestedGenre) ? (requestedGenre ?? null) : null;
 
   return (
     <>
@@ -54,7 +52,7 @@ export default async function GamesPage({ searchParams }: { searchParams: Promis
               : 'Le catalogue est momentanément indisponible.'
           }
         />
-        <GameFilters games={games} genres={genres} initialGenre={initialGenre} />
+        <GameFilters games={games} genres={genres} />
       </section>
     </>
   );

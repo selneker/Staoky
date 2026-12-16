@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import CommandButton from './CommandButton';
 import { GameCard } from './GameCard';
 import { markLabels, type CanonicalGame } from '@/lib/catalogue';
@@ -24,18 +24,16 @@ function fold(value: string): string {
  * small for the homepage. The filter and the search never hit the network — the
  * page already carries the whole list, and the API filters stay for other clients.
  */
-export function GameFilters({
-  games,
-  genres,
-  initialGenre = null,
-}: {
-  games: CanonicalGame[];
-  genres: GenreChip[];
-  /** A homepage genre card lands here with its genre already picked. */
-  initialGenre?: string | null;
-}) {
-  const [active, setActive] = useState<string | null>(initialGenre);
+export function GameFilters({ games, genres }: { games: CanonicalGame[]; genres: GenreChip[] }) {
+  const [active, setActive] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+
+  // A homepage genre card lands here with `?genre=…`; reading it after mount keeps
+  // this page a static asset instead of a server render per request.
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get('genre');
+    if (requested && genres.some((genre) => genre.id === requested)) setActive(requested);
+  }, [genres]);
 
   // Monograms depend on the whole catalogue, so a game keeps the same stamp
   // whatever the current filter shows.
