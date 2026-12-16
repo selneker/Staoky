@@ -5,7 +5,7 @@
 :root {
   color-scheme: light;
 
-  /* colour — refero's neutral: cool ink, blue-tinted hairlines, flat surfaces */
+  /* colour */
   --canvas: #ffffff;
   --ink: #13151b;
   --secondary: #626879;
@@ -33,33 +33,14 @@
   --ui-text-weight: 500;
   --ui-action-weight: 500;
 
-  /* controls, measured on refero.design: 40 px, 12 px radius, 16/24 at 600,
-     white outline with a blue-tinted hairline and a soft shadow, faint wash on
-     hover. Only the family is Staoky's (Geist). */
-  --control-bg: #13151b;
-  --control-fg: #ffffff;
-  --control-border: rgba(1, 17, 88, 0.24);
-  --control-hover: rgba(55, 80, 155, 0.04);
-  --control-shadow:
-    0 1px 3px rgba(12, 41, 126, 0.09),
-    0 0 1px 0.4px rgba(12, 41, 126, 0.03);
-  --control-ring: 0 0 0 0.3px rgba(1, 17, 88, 0.24);
-  --control-radius: 12px;
-  --control-h: 40px;
-  --control-pad: 16px;
-  --control-font-size: 16px;
-  --control-leading: 24px;
-  --control-weight: 600;
-
-  /* one geometry for every button, tab and chip */
+  /* compact pill system: one geometry for every button, tab and chip */
   --pill-h: 40px;
-  --pill-h-sm: 36px;
-  --pill-pad-x: 16px;
+  --pill-h-sm: 38px;
+  --pill-pad-x: 15px;
   --pill-gap: 8px;
-  --pill-font-size: 16px;
-  --pill-font-size-sm: 14px;
-  --pill-font-weight: 600;
-  --pill-radius: 12px;
+  --pill-icon: 15px;
+  --pill-font-size: 13px;
+  --pill-font-weight: 500;
 
   /* layout */
   --page-gutter: 80px;
@@ -91,13 +72,6 @@
   --brand-blue: #83baff;
   --brand-blue-ink: #9cc8ff;
   --brand-blue-tint: #1b3550;
-
-  --control-bg: #ffffff;
-  --control-fg: #0a0a0a;
-  --control-border: rgba(255, 255, 255, 0.24);
-  --control-hover: rgba(255, 255, 255, 0.06);
-  --control-shadow: none;
-  --control-ring: 0 0 0 0.3px rgba(255, 255, 255, 0.24);
 }
 
 @media (max-width: 1440px) {
@@ -230,11 +204,19 @@ svg {
 
 /* ------------------------------ shared ---------------------------- */
 
-/* Controls are refero's: a 40 px box, 12 px radius, 16/24 at 600, and no
-   choreography. Primary is the near-black fill; the secondary is white with a
-   blue-tinted hairline and the soft two-layer shadow. */
+/* CTA taken from shadcnspace hero-01: a dark pill with a circular arrow
+   badge on the right. On hover the badge slides to the left and turns 45deg
+   while the label slides the other way. Two arrow files, one per theme,
+   because the badge is canvas-coloured and the arrow must invert with it. */
+:root {
+  --arrow-dark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23151617' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 7h10v10'/%3E%3Cpath d='M7 17 17 7'/%3E%3C/svg%3E");
+  --arrow-light: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 7h10v10'/%3E%3Cpath d='M7 17 17 7'/%3E%3C/svg%3E");
+}
+
 .primary-pill {
   --cta-h: var(--pill-h);
+  --cta-icon: var(--pill-icon);
+  --cta-circle: var(--canvas);
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -242,41 +224,90 @@ svg {
   gap: var(--pill-gap);
   height: var(--cta-h);
   min-height: var(--cta-h);
-  padding: 0 var(--pill-pad-x);
-  border: 1px solid transparent;
-  border-radius: var(--pill-radius);
-  background: var(--control-bg);
-  color: var(--control-fg);
+  padding: 0 calc(var(--cta-h) + 6px) 0 var(--pill-pad-x);
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--canvas);
   font-size: var(--pill-font-size);
   font-weight: var(--pill-font-weight);
-  line-height: var(--control-leading);
+  line-height: 20px;
   letter-spacing: -0.02em;
   flex: none;
   white-space: nowrap;
-  transition: background-color 0.2s, border-color 0.2s, box-shadow 0.2s;
+  overflow: hidden;
+  transition: padding 0.5s var(--ease), background 0.25s var(--ease);
+}
+
+.primary-pill > span {
+  position: relative;
+  z-index: 1;
+}
+
+.primary-pill::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: calc(var(--cta-h) - 8px);
+  height: calc(var(--cta-h) - 8px);
+  border-radius: 50%;
+  background-color: var(--cta-circle);
+  background-image: var(--arrow-dark);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: var(--cta-icon);
+  transition: right 0.5s var(--ease), transform 0.5s var(--ease);
 }
 
 .primary-pill:hover {
-  background: color-mix(in srgb, var(--control-bg) 90%, var(--canvas));
+  background: #303133;
+  padding: 0 var(--pill-pad-x) 0 calc(var(--cta-h) + 6px);
 }
 
-/* secondary action: the white outline control */
+.primary-pill:hover::after {
+  right: calc(100% - var(--cta-h) + 4px);
+  transform: rotate(45deg);
+}
+
+:root[data-theme='dark'] .primary-pill {
+  background: var(--ink);
+  color: var(--canvas);
+}
+
+:root[data-theme='dark'] .primary-pill::after {
+  background-image: var(--arrow-light);
+}
+
+:root[data-theme='dark'] .primary-pill:hover {
+  background: #e2e2e2;
+}
+
+/* secondary action: same pill and badge, inverted fill */
 .primary-pill.collection-mcp-guide {
-  background: var(--canvas);
+  --cta-circle: var(--ink);
+  background: var(--section-surface);
   color: var(--ink);
-  border-color: var(--control-border);
-  box-shadow: var(--control-shadow);
+}
+
+.primary-pill.collection-mcp-guide::after {
+  background-image: var(--arrow-light);
 }
 
 .primary-pill.collection-mcp-guide:hover {
-  background: var(--control-hover);
+  background: var(--card-hover);
 }
 
 :root[data-theme='dark'] .primary-pill.collection-mcp-guide {
-  background: transparent;
+  background: var(--section-surface);
   color: var(--ink);
-  border-color: var(--control-border);
-  box-shadow: none;
+}
+
+:root[data-theme='dark'] .primary-pill.collection-mcp-guide::after {
+  background-image: var(--arrow-dark);
+}
+
+:root[data-theme='dark'] .primary-pill.collection-mcp-guide:hover {
+  background: var(--card-hover);
 }
 
 /* destructive: same geometry, error fill taken from the review tokens */
@@ -298,7 +329,7 @@ svg {
   background: color-mix(in srgb, var(--danger) 84%, #ffffff);
 }
 
-/* disabled keeps the shape, drops the fill and the pointer */
+/* disabled keeps the pill shape but drops the hover choreography */
 .primary-pill:disabled,
 .primary-pill[aria-disabled='true'] {
   cursor: not-allowed;
@@ -307,11 +338,28 @@ svg {
 
 .primary-pill:disabled:hover,
 .primary-pill[aria-disabled='true']:hover {
-  background: var(--control-bg);
+  background: var(--ink);
+  padding: 0 calc(var(--cta-h) + 6px) 0 var(--pill-pad-x);
+}
+
+.primary-pill:disabled:hover::after,
+.primary-pill[aria-disabled='true']:hover::after {
+  right: 4px;
+  transform: none;
 }
 
 .primary-pill.primary-pill--danger:disabled:hover,
 .primary-pill.primary-pill--danger[aria-disabled='true']:hover {
+  background: var(--danger);
+}
+
+:root[data-theme='dark'] .primary-pill:disabled:hover,
+:root[data-theme='dark'] .primary-pill[aria-disabled='true']:hover {
+  background: var(--ink);
+}
+
+:root[data-theme='dark'] .primary-pill.primary-pill--danger:disabled:hover,
+:root[data-theme='dark'] .primary-pill.primary-pill--danger[aria-disabled='true']:hover {
   background: var(--danger);
 }
 
@@ -406,11 +454,10 @@ svg {
   gap: 20px;
   height: var(--hd-pill-h);
   padding: 0 6.6px;
-  border-radius: var(--pill-radius);
+  border-radius: 999px;
   background: var(--hd-pill);
   color: var(--hd-pill-fg);
-  font-size: var(--pill-font-size-sm);
-  font-weight: 500;
+  font-size: 14px;
   line-height: 1;
 }
 
@@ -420,7 +467,6 @@ svg {
   gap: 10px;
   height: 100%;
   padding-left: 6.6px;
-  border-radius: var(--pill-radius);
   color: inherit;
   transition: opacity 0.2s;
 }
@@ -480,7 +526,7 @@ svg {
   height: 32px;
   flex: none;
   border: 1px solid var(--hd-chip);
-  border-radius: var(--pill-radius);
+  border-radius: 999px;
   color: inherit;
   transition: border-color 0.2s;
 }
@@ -507,7 +553,7 @@ svg {
   width: 52px;
   height: 32px;
   flex: none;
-  border-radius: var(--pill-radius);
+  border-radius: 999px;
   background: var(--hd-chip);
   font-size: inherit;
   font-variant-numeric: tabular-nums;
@@ -527,7 +573,7 @@ svg {
   height: 32px;
   flex: none;
   border: 1px solid var(--hd-ring);
-  border-radius: var(--pill-radius);
+  border-radius: 999px;
   color: var(--hd-pill);
   transition: border-color 0.2s;
 }
@@ -540,12 +586,12 @@ svg {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: var(--pill-h);
-  padding: 0 var(--pill-pad-x);
-  border-radius: var(--pill-radius);
+  height: var(--pill-h-sm);
+  padding: 0 16px;
+  border-radius: 999px;
   background: var(--hd-cta);
   color: var(--hd-cta-fg);
-  font-size: var(--pill-font-size-sm);
+  font-size: var(--pill-font-size);
   font-weight: var(--pill-font-weight);
   letter-spacing: -0.02em;
   white-space: nowrap;
@@ -566,7 +612,7 @@ svg {
   transform: translateX(-50%);
   height: 40px;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: 26.6px;
   background: var(--hd-panel);
   color: var(--hd-panel-fg);
   opacity: 0;
@@ -724,7 +770,7 @@ svg {
   }
 
   .hd-panel {
-    border-radius: 20px;
+    border-radius: 32px;
   }
 }
 
@@ -883,6 +929,8 @@ svg {
 
 .hero-cta {
   --cta-h: var(--pill-h);
+  --cta-icon: 16px;
+  font-size: 14px;
 }
 
 .hero-proof {
@@ -1038,16 +1086,16 @@ svg {
   flex: none;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--pill-radius);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
   background: var(--section-surface);
   color: var(--ink);
-  transition: background-color 0.2s;
+  transition: background-color 0.16s;
 }
 
 .hero-marquee-toggle:hover {
-  background: var(--control-hover);
+  background: var(--card-hover);
 }
 
 .hero-marquee-toggle svg {
@@ -1446,24 +1494,19 @@ svg {
 
 .cmp-pick {
   flex: none;
-  height: var(--control-h);
+  height: 44px;
   padding: 0 14px;
-  border-radius: var(--pill-radius);
-  color: var(--ink);
-  font-size: var(--pill-font-size-sm);
-  font-weight: var(--pill-font-weight);
+  border-radius: 999px;
+  color: var(--secondary);
+  font-size: 13px;
+  font-weight: 500;
   white-space: nowrap;
-  transition: color 0.2s, background-color 0.2s, box-shadow 0.2s;
-}
-
-.cmp-pick:hover {
-  background: var(--control-hover);
+  transition: color 0.16s, background-color 0.16s;
 }
 
 .cmp-pick[aria-pressed='true'] {
   background: var(--section-surface);
   color: var(--ink);
-  box-shadow: var(--control-ring);
 }
 
 .cmp-table {
@@ -1664,7 +1707,7 @@ svg {
 
 .cmp-cell:not([data-own]) .cmp-text {
   color: var(--secondary);
-  font-weight: 400;
+  font-weight: 500;
 }
 
 .cmp-foot-row > * {
@@ -1701,8 +1744,8 @@ svg {
 
 .cmp-cta {
   --cta-h: var(--pill-h-sm);
+  --cta-icon: 14px;
   max-width: calc(100% - 16px);
-  font-size: var(--pill-font-size-sm);
 }
 
 @media (max-width: 760px) {
@@ -1814,7 +1857,7 @@ svg {
   max-width: 30ch;
   color: var(--secondary-strong);
   font-size: 14px;
-  font-weight: 400;
+  font-weight: 500;
   line-height: 22px;
 }
 
@@ -1847,30 +1890,31 @@ svg {
   display: flex;
   gap: 2px;
   max-width: 100%;
-  padding: 0;
-  background: none;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--section-surface);
   width: fit-content;
 }
 
 .sm-calc-switch button {
   padding: 0 14px;
-  min-height: var(--pill-h-sm);
-  border-radius: var(--pill-radius);
-  color: var(--ink);
-  font-size: var(--pill-font-size-sm);
+  min-height: 30px;
+  border-radius: 999px;
+  color: var(--secondary);
+  font-size: var(--pill-font-size);
   font-weight: var(--pill-font-weight);
   line-height: 20px;
-  transition: color 0.2s, background-color 0.2s, box-shadow 0.2s;
+  transition: color 0.16s, background-color 0.16s;
 }
 
 .sm-calc-switch button:hover {
-  background: var(--control-hover);
+  color: var(--ink);
 }
 
 .sm-calc-switch button.is-active {
-  background: var(--section-surface);
+  background: var(--canvas);
   color: var(--ink);
-  box-shadow: var(--control-ring);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 
 .sm-calc-sliders {
@@ -2086,8 +2130,8 @@ svg {
 
 .sm-calc-pricing-link {
   --cta-h: var(--pill-h-sm);
+  --cta-icon: 14px;
   margin-left: auto;
-  font-size: var(--pill-font-size-sm);
 }
 
 .sm-calc-foot {
@@ -2423,8 +2467,9 @@ svg {
 
 .scene-cta {
   --cta-h: var(--pill-h-sm);
+  --cta-icon: 14px;
   margin-left: auto;
-  font-size: var(--pill-font-size-sm);
+  font-size: var(--pill-font-size);
 }
 
 .sm-agent-chat {
@@ -2713,7 +2758,7 @@ svg {
   padding: 0 24px 16px;
   color: var(--secondary-strong);
   font-size: 14px;
-  font-weight: 400;
+  font-weight: 500;
   line-height: 21px;
   letter-spacing: -0.084px;
 }
@@ -2864,26 +2909,50 @@ svg {
   align-items: center;
   justify-content: center;
   min-height: var(--pill-h-sm);
-  padding: 0 14px;
-  border: 0;
-  border-radius: var(--pill-radius);
-  background: transparent;
-  color: var(--ink);
-  font-size: var(--pill-font-size-sm);
+  padding: 0 var(--pill-pad-x);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--section-surface);
+  /* --secondary lands at 4.38:1 on a grey surface; the strong step clears 4.5:1. */
+  color: var(--secondary-strong);
+  font-size: var(--pill-font-size);
   font-weight: var(--pill-font-weight);
-  line-height: 20px;
-  transition: color 0.2s, background-color 0.2s, box-shadow 0.2s;
+  line-height: 1.2;
+  transition: color 0.16s, background-color 0.16s, border-color 0.16s;
 }
 
 .filter-chip:hover {
-  background: var(--control-hover);
+  color: var(--ink);
+  border-color: var(--border-strong);
 }
 
 .filter-chip[aria-pressed='true'],
 .filter-chip[aria-current='page'] {
-  background: var(--section-surface);
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--canvas);
+}
+
+.filter-search {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+}
+
+.filter-search input {
+  width: min(340px, 100%);
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--canvas);
   color: var(--ink);
-  box-shadow: var(--control-ring);
+  font: inherit;
+  font-size: 14px;
+}
+
+.filter-search input::placeholder {
+  color: var(--muted);
 }
 
 .game-search {
@@ -3205,12 +3274,21 @@ svg {
 }
 
 .plan-card[data-featured='true'] .primary-pill {
+  --cta-circle: var(--ink);
   background: var(--canvas);
   color: var(--ink);
 }
 
+.plan-card[data-featured='true'] .primary-pill::after {
+  background-image: var(--arrow-light);
+}
+
 .plan-card[data-featured='true'] .primary-pill:hover {
-  background: color-mix(in srgb, var(--canvas) 92%, var(--ink));
+  background: color-mix(in srgb, var(--canvas) 86%, var(--ink));
+}
+
+:root[data-theme='dark'] .plan-card[data-featured='true'] .primary-pill::after {
+  background-image: var(--arrow-dark);
 }
 
 .form-shell {
@@ -3241,16 +3319,13 @@ svg {
 
 .field input {
   min-height: 44px;
-  padding: 0 var(--control-pad);
-  border: 1px solid var(--control-border);
-  border-radius: var(--control-radius);
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
   background: var(--canvas);
   color: var(--ink);
   font-family: inherit;
-  font-size: var(--control-font-size);
-  font-weight: 500;
-  line-height: var(--control-leading);
-  letter-spacing: -0.02em;
+  font-size: 16px;
 }
 
 .field input::placeholder {
@@ -3351,22 +3426,20 @@ svg {
   display: inline-flex;
   align-items: center;
   align-self: flex-start;
-  min-height: var(--control-h);
+  min-height: var(--pill-h-sm);
   margin-top: auto;
   padding: 0 var(--pill-pad-x);
-  border: 1px solid var(--control-border);
-  border-radius: var(--control-radius);
-  background: var(--canvas);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
   color: var(--ink);
-  font-size: var(--pill-font-size-sm);
+  font-size: var(--pill-font-size);
   font-weight: var(--pill-font-weight);
-  line-height: 20px;
-  box-shadow: var(--control-shadow);
-  transition: background-color 0.2s, border-color 0.2s;
+  transition: background-color 0.16s, border-color 0.16s;
 }
 
 .account-tile a:hover {
-  background: var(--control-hover);
+  border-color: var(--ink);
+  background: var(--card-hover);
 }
 
 /* ------------------------------ responsive ------------------------ */
@@ -3902,21 +3975,19 @@ svg {
   align-items: center;
   justify-content: center;
   align-self: center;
-  min-height: var(--control-h);
+  min-height: var(--pill-h-sm);
   padding: 0 var(--pill-pad-x);
-  border: 1px solid var(--control-border);
-  border-radius: var(--control-radius);
-  background: var(--canvas);
-  color: var(--ink);
-  font-size: var(--pill-font-size-sm);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  color: var(--secondary);
+  font-size: var(--pill-font-size);
   font-weight: var(--pill-font-weight);
-  line-height: 20px;
-  box-shadow: var(--control-shadow);
-  transition: background-color 0.2s, border-color 0.2s;
+  transition: color 0.16s, border-color 0.16s;
 }
 
 .form-back:hover {
-  background: var(--control-hover);
+  color: var(--ink);
+  border-color: var(--ink);
 }
 
 .order-list {
@@ -4133,21 +4204,20 @@ svg {
   justify-content: center;
   gap: var(--pill-gap);
   width: 100%;
-  min-height: var(--control-h);
+  min-height: var(--pill-h-sm);
   margin-top: 16px;
-  border: 1px solid var(--control-border);
-  border-radius: var(--control-radius);
-  background: var(--canvas);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--section-surface);
   color: var(--ink);
-  font-size: var(--pill-font-size-sm);
+  font-size: var(--pill-font-size);
   font-weight: var(--pill-font-weight);
-  line-height: 20px;
-  box-shadow: var(--control-shadow);
-  transition: background-color 0.2s, border-color 0.2s;
+  transition: background-color 0.16s, border-color 0.16s;
 }
 
 .order-receipt-download:hover {
-  background: var(--control-hover);
+  border-color: var(--ink);
+  background: var(--card-hover);
 }
 
 .order-receipt-note {
@@ -4367,15 +4437,12 @@ svg {
 .review-field select,
 .review-field textarea {
   width: 100%;
-  padding: 10px var(--control-pad);
-  border: 1px solid var(--control-border);
-  border-radius: var(--control-radius);
-  background: var(--canvas);
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  background: transparent;
   color: var(--ink);
   font: inherit;
-  font-size: var(--control-font-size);
-  line-height: var(--control-leading);
-  letter-spacing: -0.02em;
 }
 
 .review-field textarea {

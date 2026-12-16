@@ -201,7 +201,7 @@ export default function CommandButton({
       ref={root}
       layout
       transition={{ layout: reduce ? { duration: 0 } : openSpring(bounce) }}
-      style={{ ...style, scale, borderRadius: 12, width: open ? width : 'auto' }}
+      style={{ ...style, scale, borderRadius: 999, width: open ? width : 'auto' }}
       onPointerDown={() => {
         if (open) return;
         press(true);
