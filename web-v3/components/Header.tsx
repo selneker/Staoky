@@ -90,8 +90,8 @@ export function Header() {
   }, []);
 
   useEffect(() => {
-    document.body.classList.toggle('hd-locked', open);
-    return () => document.body.classList.remove('hd-locked');
+    document.documentElement.classList.toggle('hd-locked', open);
+    return () => document.documentElement.classList.remove('hd-locked');
   }, [open]);
 
   useEffect(() => {

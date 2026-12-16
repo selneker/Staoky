@@ -730,7 +730,13 @@ svg {
 }
 
 @media (max-width: 767px) {
-  body.hd-locked {
+  /* The lock goes on the root, never the body: on the body it made the body the
+     scroll container, and the sticky header then left the viewport with the menu
+     (opened at the footer, the panel appeared off-screen). The root keeps the
+     scroll position and the header pinned.
+     shortcut: iOS Safari may still rubber-band the page under the menu; upgrade to
+     a position:fixed body lock if it shows up on an iPhone. */
+  html.hd-locked {
     overflow: hidden;
   }
 
