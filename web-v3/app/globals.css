@@ -1206,6 +1206,20 @@ svg {
   object-fit: cover;
 }
 
+/* No artwork for this game: a plate with its monogram, never a fake picture. */
+.game-art-plate {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--canvas);
+  color: var(--ink);
+  font-size: clamp(30px, 4vw, 44px);
+  font-weight: 550;
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
+}
+
 .game-art-scrim {
   position: absolute;
   inset: 0;
@@ -1265,6 +1279,18 @@ svg {
   flex: none;
   border-radius: 6px;
   object-fit: cover;
+}
+
+.card-favicon--text {
+  display: grid;
+  place-items: center;
+  background: var(--canvas);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--border);
+  font-size: 9px;
+  font-weight: 550;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
 }
 
 .reference-card-pro {
@@ -2894,6 +2920,28 @@ svg {
   border-color: var(--ink);
   background: var(--ink);
   color: var(--canvas);
+}
+
+.filter-search {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+}
+
+.filter-search input {
+  width: min(340px, 100%);
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--canvas);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.filter-search input::placeholder {
+  color: var(--muted);
 }
 
 .game-grid {

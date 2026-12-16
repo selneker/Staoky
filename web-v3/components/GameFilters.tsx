@@ -2,45 +2,96 @@
 
 import { useMemo, useState } from 'react';
 import { GameCard } from './GameCard';
-import { categories, games } from '@/data/catalog';
+import { markLabels, type CanonicalGame } from '@/lib/catalogue';
 
-export function GameFilters() {
-  const [active, setActive] = useState<string | null>(null);
+export interface GenreChip {
+  id: string;
+  name: string;
+}
 
-  const visible = useMemo(
-    () => (active ? games.filter((game) => game.category === active) : games),
-    [active],
-  );
+/** Accents and case are how a player types a name, not how the catalogue stores it. */
+function fold(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .trim();
+}
+
+/**
+ * The complete catalogue: every active mobile game, including the genres too
+ * small for the homepage. The filter and the search never hit the network — the
+ * page already carries the whole list, and the API filters stay for other clients.
+ */
+export function GameFilters({
+  games,
+  genres,
+  initialGenre = null,
+}: {
+  games: CanonicalGame[];
+  genres: GenreChip[];
+  /** A homepage genre card lands here with its genre already picked. */
+  initialGenre?: string | null;
+}) {
+  const [active, setActive] = useState<string | null>(initialGenre);
+  const [query, setQuery] = useState('');
+
+  // Monograms depend on the whole catalogue, so a game keeps the same stamp
+  // whatever the current filter shows.
+  const labels = useMemo(() => {
+    const marks = markLabels(games.map((game) => game.name));
+    return new Map(games.map((game, index) => [game.slug, marks[index] ?? '']));
+  }, [games]);
+
+  const visible = useMemo(() => {
+    const needle = fold(query);
+    return games.filter(
+      (game) =>
+        (active === null || game.genre === active) && (needle === '' || fold(game.name).includes(needle)),
+    );
+  }, [games, active, query]);
 
   return (
     <>
       <div className="filter-row" role="group" aria-label="Filtrer par famille">
-        <button
-          type="button"
-          className="filter-chip"
-          aria-pressed={active === null}
-          onClick={() => setActive(null)}
-        >
+        <button type="button" className="filter-chip" aria-pressed={active === null} onClick={() => setActive(null)}>
           Tous
         </button>
-        {categories.map((category) => (
+        {genres.map((genre) => (
           <button
-            key={category}
+            key={genre.id}
             type="button"
             className="filter-chip"
-            aria-pressed={active === category}
-            onClick={() => setActive(category)}
+            aria-pressed={active === genre.id}
+            onClick={() => setActive(genre.id)}
           >
-            {category}
+            {genre.name}
           </button>
         ))}
       </div>
 
-      <div className="game-grid">
-        {visible.map((game) => (
-          <GameCard key={game.code} game={game} />
-        ))}
+      <div className="filter-search">
+        <label className="sr-only" htmlFor="game-search">
+          Rechercher un jeu
+        </label>
+        <input
+          id="game-search"
+          type="search"
+          value={query}
+          placeholder="Rechercher un jeu"
+          onChange={(event) => setQuery(event.target.value)}
+        />
       </div>
+
+      {visible.length > 0 ? (
+        <div className="game-grid">
+          {visible.map((game) => (
+            <GameCard key={game.slug} game={game} label={labels.get(game.slug) ?? ''} />
+          ))}
+        </div>
+      ) : (
+        <p className="game-card-meta">Aucun jeu ne correspond à cette recherche.</p>
+      )}
     </>
   );
 }
