@@ -20,6 +20,8 @@ const verifySchema = z.object({
 
 const createSchema = verifySchema.extend({
   idempotencyKey: z.string().trim().min(8).max(128).optional(),
+  /** The regional edition the pack belongs to: the API checks it, the UI cannot be trusted. */
+  gameId: z.uuid().optional(),
 });
 
 const listSchema = z.object({

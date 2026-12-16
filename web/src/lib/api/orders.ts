@@ -5,6 +5,8 @@ export interface PlayerInput {
   productId: string;
   playerId: string;
   requirements: Record<string, string>;
+  /** The edition of the pack: the API refuses an order that does not name it. */
+  gameId: string;
 }
 
 export function verifyPlayer(input: PlayerInput) {

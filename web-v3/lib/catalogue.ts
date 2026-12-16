@@ -52,7 +52,20 @@ export interface ApiGameDetail extends ApiGame {
   canonical: { parentId: number; slug: string; name: string; genre: string } | null;
   kinds: Array<{ kind: ProductKind; count: number }>;
   products: ApiProduct[];
-  variants: Array<{ code: string; name: string; regionNote: string | null }>;
+  variants: Array<{ code: string; name: string; regionNote: string | null; regionLabel: string }>;
+  /** Every edition of the game with its own packs: the detail page switches region in place. */
+  editions: ApiEdition[];
+}
+
+/** One regional edition: what the region selector lists, and the packs behind it. */
+export interface ApiEdition {
+  code: string;
+  name: string;
+  /** Display name: the region alone when the mapping is reliable, else the supplier label. */
+  regionLabel: string;
+  regionNote: string | null;
+  kinds: Array<{ kind: ProductKind; count: number }>;
+  products: ApiProduct[];
 }
 
 export type ProductKind = 'currency' | 'subscription' | 'pass' | 'bundle' | 'other';
@@ -65,7 +78,7 @@ export const KIND_LABELS: Record<ProductKind, string> = {
   subscription: 'Abonnements',
   pass: 'Pass',
   bundle: 'Bundles',
-  other: 'Autres offres',
+  other: 'Autres',
 };
 
 /**

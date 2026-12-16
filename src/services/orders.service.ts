@@ -17,6 +17,12 @@ export interface CreateOrderInput {
   playerId: string;
   requirements?: Record<string, string>;
   idempotencyKey?: string;
+  /**
+   * The regional edition the customer picked. Two editions of one game sell
+   * different packs, so the edition is validated against the pack, never trusted
+   * from the label the browser showed.
+   */
+  gameId?: string;
 }
 
 export interface OrderWithPayment {
@@ -44,6 +50,17 @@ export async function createOrder(
   }
 
   const { product, game } = await findActiveProduct(ctx, input.productId);
+  // An order always ships to the supplier category of the pack it names. When the
+  // catalogue lists editions for that game, the client must name the one it showed:
+  // a request that picks a region and a pack from another one is refused here.
+  if (game.bigCategoryId !== null) {
+    if (!input.gameId) {
+      throw new AppError('VALIDATION_ERROR', 'A regional edition must be selected before ordering');
+    }
+    if (input.gameId !== game.id) {
+      throw new AppError('CONFLICT', 'The selected regional edition does not match this product');
+    }
+  }
   if (!product.inStock) throw new AppError('CONFLICT', 'This product is out of stock');
 
   const entitlement = await requireActiveEntitlement(ctx, customerId);

@@ -1,75 +1,136 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
-import { KIND_LABELS, type ApiProduct, type ProductKind } from '@/lib/catalogue';
+import { useMemo, useState } from 'react';
+import {
+  KIND_LABELS,
+  PRODUCT_KIND_ORDER,
+  type ApiEdition,
+  type ApiProduct,
+  type ProductKind,
+} from '@/lib/catalogue';
 import { ariary } from '@/lib/format';
 
 /**
- * The packs of one edition, filtered by the kinds it actually sells. The tabs
- * come from the API's `kinds` (never a fixed list), so an empty category cannot
- * appear, and `Tous` is only useful when there is more than one kind.
+ * One bar for the whole choice: the region first, then the kinds that edition
+ * sells. Switching region restarts on `Tous`, and nothing can be bought until a
+ * region is picked — two editions are two different packs at different prices.
+ *
+ * The packs already sit in the page: a request per selection would be a render the
+ * Worker cannot afford, so the switch is local.
  */
-export function PackPicker({
-  code,
-  products,
-  kinds,
-}: {
-  code: string;
-  products: ApiProduct[];
-  kinds: Array<{ kind: ProductKind; count: number }>;
-}) {
-  const [active, setActive] = useState<ProductKind | null>(null);
-  const visible = active === null ? products : products.filter((product) => product.kind === active);
+export function PackPicker({ editions }: { editions: ApiEdition[] }) {
+  // One edition is not a choice: pick it. Several are a decision the customer makes.
+  const [selected, setSelected] = useState<string | null>(editions.length === 1 ? editions[0].code : null);
+  const [kind, setKind] = useState<ProductKind | null>(null);
+
+  const edition = useMemo(
+    () => editions.find((item) => item.code === selected) ?? null,
+    [editions, selected],
+  );
+  // Before a region is picked the bar still shows the categories on offer, with no
+  // counts: a count belongs to an edition, and none is chosen yet.
+  const availableKinds = useMemo(() => {
+    const seen = new Set<ProductKind>();
+    for (const item of editions) for (const entry of item.kinds) seen.add(entry.kind);
+    return PRODUCT_KIND_ORDER.filter((item) => seen.has(item));
+  }, [editions]);
+  const visible: ApiProduct[] = useMemo(
+    () => (kind === null ? (edition?.products ?? []) : (edition?.products ?? []).filter((product) => product.kind === kind)),
+    [edition, kind],
+  );
+
+  function choose(code: string) {
+    setSelected(code);
+    // Counts and prices belong to the new edition: the offer filter starts over.
+    setKind(null);
+  }
 
   return (
     <>
-      {kinds.length > 1 ? (
-        <div className="filter-row" role="group" aria-label="Filtrer par type d’offre">
-          <button type="button" className="filter-chip" aria-pressed={active === null} onClick={() => setActive(null)}>
-            Tous ({products.length})
+      <div className="pack-controls">
+        <label className="region-select">
+          <span className="sr-only">Région</span>
+          <select value={selected ?? ''} onChange={(event) => choose(event.target.value)}>
+            {editions.length > 1 ? (
+              <option value="" disabled>
+                Région
+              </option>
+            ) : null}
+            {editions.map((item) => (
+              <option key={item.code} value={item.code}>
+                {item.regionLabel}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <span className="pack-controls-divider" aria-hidden="true" />
+
+        <div className="pack-kinds" role="group" aria-label="Filtrer par type d’offre">
+          <button
+            type="button"
+            className="filter-chip"
+            aria-pressed={edition !== null && kind === null}
+            disabled={edition === null}
+            onClick={() => setKind(null)}
+          >
+            Tous{edition ? ` (${edition.products.length})` : ''}
           </button>
-          {kinds.map((entry) => (
+          {(edition?.kinds ?? availableKinds.map((entry) => ({ kind: entry, count: null }))).map((entry) => (
             <button
               key={entry.kind}
               type="button"
               className="filter-chip"
-              aria-pressed={active === entry.kind}
-              onClick={() => setActive(entry.kind)}
+              aria-pressed={kind === entry.kind}
+              disabled={edition === null}
+              onClick={() => setKind(entry.kind)}
             >
-              {KIND_LABELS[entry.kind]} ({entry.count})
+              {KIND_LABELS[entry.kind]}
+              {entry.count === null ? '' : ` (${entry.count})`}
             </button>
           ))}
         </div>
-      ) : null}
-
-      <div className="pack-grid">
-        {visible.map((product) => (
-          <Link
-            className="pack-card"
-            data-unavailable={product.inStock ? undefined : 'true'}
-            href={`/orders/ST-4821?pack=${encodeURIComponent(product.id)}`}
-            key={product.id}
-            aria-disabled={product.inStock ? undefined : true}
-            tabIndex={product.inStock ? undefined : -1}
-          >
-            <span className="pack-card-label">{product.name}</span>
-            {product.description ? <span className="pack-card-bonus">{product.description}</span> : null}
-            <span className="pack-card-price">
-              <strong>{ariary(product.priceMga)}</strong>
-            </span>
-            <span className="pack-card-cta">
-              {product.inStock ? 'Commander' : 'Indisponible'}
-            </span>
-          </Link>
-        ))}
       </div>
 
-      {visible.length === 0 ? <p className="game-card-meta">Aucune offre dans cette catégorie.</p> : null}
+      {edition === null ? (
+        <p className="pack-hint" role="status">
+          Choisissez une région pour afficher les packs et les prix.
+        </p>
+      ) : (
+        <>
+          {visible.length > 0 ? (
+            <div className="pack-grid">
+              {visible.map((product) => (
+                <Link
+                  className="pack-card"
+                  data-unavailable={product.inStock ? undefined : 'true'}
+                  href={`/orders/ST-4821?pack=${encodeURIComponent(product.id)}&game=${encodeURIComponent(edition.code)}`}
+                  key={product.id}
+                  aria-disabled={product.inStock ? undefined : true}
+                  tabIndex={product.inStock ? undefined : -1}
+                >
+                  <span className="pack-card-label">{product.name}</span>
+                  {product.description ? <span className="pack-card-bonus">{product.description}</span> : null}
+                  <span className="pack-card-price">
+                    <strong>{ariary(product.priceMga)}</strong>
+                  </span>
+                  <span className="pack-card-cta">
+                    {product.inStock ? 'Commander' : 'Indisponible'}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <p className="game-card-meta">Aucune offre dans cette catégorie.</p>
+          )}
 
-      <p className="game-card-meta">
-        Édition <strong>{code}</strong> · prix fournisseur convertis en ariary, marge comprise.
-      </p>
+          <p className="game-card-meta">
+            Édition <strong>{edition.regionLabel}</strong> · prix fournisseur convertis en ariary, marge
+            comprise.
+          </p>
+        </>
+      )}
     </>
   );
 }

@@ -15,6 +15,8 @@ import s from './BuyPanel.module.css';
 
 interface Props {
   gameName: string;
+  /** The edition the packs belong to: the order is refused without it. */
+  gameId: string;
   products: Product[];
   /** The pack to open on, from `?buy=<productId>`; null keeps the sheet closed. */
   initialProductId: string | null;
@@ -34,7 +36,7 @@ function newAttemptKey(): string {
  * The three steps of a purchase in a sheet: the player's account, the payment method, then the
  * instructions on the order page. The sheet reads the session itself: the cookie is host-only on the API.
  */
-export function BuyPanel({ gameName, products, initialProductId }: Props) {
+export function BuyPanel({ gameName, gameId, products, initialProductId }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const attemptKey = useRef<string | null>(null);
   const [productId, setProductId] = useState<string | null>(initialProductId);
@@ -81,7 +83,7 @@ export function BuyPanel({ gameName, products, initialProductId }: Props) {
 
   const requirements = () => Object.fromEntries(fields.map((field) => [field.fieldName, valueOf(field).trim()]));
 
-  const playerInput = () => ({ productId: productId ?? '', playerId: playerId.trim(), requirements: requirements() });
+  const playerInput = () => ({ productId: productId ?? '', playerId: playerId.trim(), requirements: requirements(), gameId });
 
   /** One place turns an API failure into copy: a sentence under the field it concerns, or the inline error with its code. */
   const fail = (error: ApiFailure, step: 'player' | 'payment' | 'code' | 'submit') => {

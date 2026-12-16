@@ -210,4 +210,40 @@ describe('GET /v1/games/:code', () => {
       'FREE_FIRE_2',
     ]);
   });
+
+  it('carries every edition with its own packs and counts, and a readable region name', async () => {
+    const response = await api<{
+      game: {
+        editions: Array<{
+          code: string;
+          regionLabel: string;
+          products: Array<{ name: string }>;
+          kinds: Array<{ kind: string; count: number }>;
+        }>;
+      };
+    }>('/v1/games/FREE_FIRE_2');
+
+    expect(response.status).toBe(200);
+    const byCode = new Map(response.body.game.editions.map((edition) => [edition.code, edition]));
+    // The retired edition of the same parent stays out.
+    expect([...byCode.keys()].sort()).toEqual(['DIRECT_TOPUP_BRAZIL_473', 'FREE_FIRE_2']);
+
+    const brazil = byCode.get('DIRECT_TOPUP_BRAZIL_473')!;
+    expect(brazil.regionLabel).toBe('Brazil');
+    expect(brazil.products.map((product) => product.name)).toEqual(['Diamond Pass']);
+    expect(brazil.kinds).toEqual([{ kind: 'pass', count: 1 }]);
+
+    // A name the mapping does not know keeps the supplier's own label.
+    const home = byCode.get('FREE_FIRE_2')!;
+    expect(home.regionLabel).toBe('Free Fire');
+    expect(home.products.map((product) => product.name).sort()).toEqual([
+      '100 Diamonds',
+      '520 Diamonds',
+      'Weekly Membership',
+    ]);
+    expect(home.kinds).toEqual([
+      { kind: 'currency', count: 2 },
+      { kind: 'subscription', count: 1 },
+    ]);
+  });
 });

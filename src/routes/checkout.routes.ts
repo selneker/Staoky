@@ -23,6 +23,8 @@ const completeSchema = z.object({
   playerId: z.string().trim().min(1).max(64),
   requirements: requirementsSchema,
   idempotencyKey: z.string().trim().min(8).max(128).optional(),
+  /** The regional edition the pack belongs to: checked again before the order is written. */
+  gameId: z.uuid().optional(),
 });
 
 function meta(c: { req: { header: (name: string) => string | undefined } }, requestId: string) {
@@ -83,6 +85,7 @@ routes.post('/complete', rateLimit({ name: 'checkout.complete', limit: 20, windo
     playerId: body.playerId,
     requirements: body.requirements,
     idempotencyKey: body.idempotencyKey,
+    gameId: body.gameId,
   });
 
   const effective = await loadEffectiveConfig(ctx.db, {

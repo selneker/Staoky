@@ -279,6 +279,21 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.staoky.fondeo.
                       },
                       products: { type: 'array', items: ref('Product') },
                       variants: { type: 'array', description: 'Regional editions of the same canonical game' },
+                      editions: {
+                        type: 'array',
+                        description: 'Every edition of the game with its own packs, so a client switches region in place',
+                        items: {
+                          type: 'object',
+                          properties: {
+                            code: { type: 'string' },
+                            name: { type: 'string' },
+                            regionLabel: { type: 'string', description: 'Region name, or the supplier label when no mapping is reliable' },
+                            regionNote: { type: ['string', 'null'] },
+                            kinds: { type: 'array', items: { type: 'object' } },
+                            products: { type: 'array', items: ref('Product') },
+                          },
+                        },
+                      },
                     },
                   },
                 ],
@@ -530,6 +545,7 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.staoky.fondeo.
             playerId: { type: 'string' },
             requirements: { type: 'object', additionalProperties: { type: 'string' } },
             idempotencyKey: { type: 'string', minLength: 8, maxLength: 128 },
+            gameId: { type: 'string', format: 'uuid', description: 'The edition the pack belongs to (required for a game with editions)' },
           },
         }),
         responses: {
@@ -567,7 +583,8 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.staoky.fondeo.
       post: {
         tags: ['Orders'],
         summary: 'Create a top-up order and its payment request',
-        description: 'Never delivers: the order waits for a confirmed Orange Money transfer. Send an idempotencyKey to make retries safe.',
+        description:
+          'Never delivers: the order waits for a confirmed Orange Money transfer. Send an idempotencyKey to make retries safe. A pack from a game with regional editions requires `gameId`: the edition is checked against the pack before anything is written.',
         security: bearer,
         requestBody: jsonBody({
           type: 'object',
@@ -577,6 +594,7 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.staoky.fondeo.
             playerId: { type: 'string' },
             requirements: { type: 'object', additionalProperties: { type: 'string' } },
             idempotencyKey: { type: 'string', minLength: 8, maxLength: 128 },
+            gameId: { type: 'string', format: 'uuid', description: 'The edition the pack belongs to (required for a game with editions)' },
           },
         }),
         responses: {
