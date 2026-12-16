@@ -5,14 +5,28 @@ import { ArrowUpRight, Check, Clock, Shield } from '@/components/icons';
 import { PackPicker } from '@/components/PackPicker';
 import { Faq } from '@/components/Faq';
 import { apiPublic } from '@/lib/api';
-import { artFor, markLabels, type ApiGameDetail } from '@/lib/catalogue';
+import { artFor, markLabels, type ApiGame, type ApiGameDetail } from '@/lib/catalogue';
 import { ariary, number } from '@/lib/format';
 
 type Params = { code: string };
 
 async function loadGame(code: string) {
-  const result = await apiPublic<{ game: ApiGameDetail }>(`/v1/games/${encodeURIComponent(code)}`, 300);
+  const result = await apiPublic<{ game: ApiGameDetail }>(`/v1/games/${encodeURIComponent(code)}`);
   return result.ok ? result.data.game : null;
+}
+
+/**
+ * Every edition on sale, prerendered. A page rendered on demand would pay the
+ * Worker's CPU budget for each visitor — that is what the 503s were.
+ */
+export async function generateStaticParams(): Promise<Params[]> {
+  const result = await apiPublic<{ games: ApiGame[] }>('/v1/games');
+  if (!result.ok) return [];
+  // Only Staoky's own catalogue: a row without a canonical slug is a supplier
+  // category the allowlist did not keep, and it gets no page.
+  return [
+    ...new Set(result.data.games.filter((game) => game.canonicalSlug).map((game) => game.code)),
+  ].map((code) => ({ code }));
 }
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {

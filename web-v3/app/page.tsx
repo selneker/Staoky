@@ -17,12 +17,12 @@ import { faqs } from '@/data/catalog';
 
 export default async function HomePage() {
   // The rating and the reviews come from stored rows; with none, the section says so.
-  const result = await apiPublic<{ summary: ReviewSummary; reviews: PublicReview[] }>('/v1/reviews?limit=6', 300);
+  const result = await apiPublic<{ summary: ReviewSummary; reviews: PublicReview[] }>('/v1/reviews?limit=6');
   const summary: ReviewSummary = result.ok ? result.data.summary : { average: null, count: 0 };
   const reviews: PublicReview[] = result.ok ? result.data.reviews : [];
 
   // The catalogue is the API's: genres, canonical games and pack counts, never invented.
-  const catalogue = await apiPublic<{ genres: ApiGenre[] }>('/v1/genres', 300);
+  const catalogue = await apiPublic<{ genres: ApiGenre[] }>('/v1/genres');
   const genres = catalogue.ok ? catalogue.data.genres : [];
   const gameCount = genres.reduce((total, genre) => total + genre.gameCount, 0);
   const packCount = genres.reduce((total, genre) => total + genre.productCount, 0);

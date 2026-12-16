@@ -51,10 +51,17 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<ApiR
   }
 }
 
-/** Server call for public data: cached, and never throws on an HTTP status. */
-export async function apiPublic<T>(path: string, seconds = 300): Promise<ApiResult<T>> {
+/**
+ * Server call for public data, and never throws on an HTTP status.
+ *
+ * `force-cache` keeps the answer in the prerender: the page is built once with
+ * the catalogue and served as a static asset. No revalidation on the Worker —
+ * the ISR path has no incremental cache here and its runtime work is what got
+ * killed (`exceededCpu`) or turned into a 500. A redeploy refreshes the data.
+ */
+export async function apiPublic<T>(path: string): Promise<ApiResult<T>> {
   try {
-    const response = await fetch(`${API_BASE}${path}`, { next: { revalidate: seconds } });
+    const response = await fetch(`${API_BASE}${path}`, { cache: 'force-cache' });
     return await read<T>(response);
   } catch {
     return { ok: false, error: { code: 'NETWORK', message: 'Pas de réponse du serveur', requestId: null } };
