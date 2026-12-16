@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Deploy: `npm run deploy`. This Worker owns the main domain: Web V3 replaced the
+  // Astro shop there, so the name and the route are the ones `staoky.fondeo.store`
+  // already had — deploying overwrites the Astro script on the same Worker.
+  "name": "staoky-web",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  // The session cookie is SameSite=Lax: the site must stay on the API's own site.
+  "routes": [{ "pattern": "staoky.fondeo.store", "custom_domain": true }],
+  "observability": { "enabled": true }
+}

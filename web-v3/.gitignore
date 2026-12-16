@@ -7,3 +7,6 @@ next-env.d.ts
 
 # Next writes its own agent instructions on every `next dev` run
 AGENTS.md
+
+# OpenNext build output
+.open-next/

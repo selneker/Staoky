@@ -12,6 +12,14 @@ const inter = localFont({
   variable: '--font-inter',
 });
 
+// header only: the site body keeps Inter, the nav follows the reference's Geist
+const geist = localFont({
+  src: '../public/fonts/geist-sans-latin-wght.woff2',
+  weight: '100 900',
+  display: 'swap',
+  variable: '--font-geist-sans',
+});
+
 export const metadata: Metadata = {
   title: {
     default: 'Staoky — Rechargez vos jeux en quelques secondes',
@@ -46,7 +54,7 @@ const themeScript = `(function(){try{var t=localStorage.getItem('staoky-theme');
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fr" className={inter.variable} suppressHydrationWarning>
+    <html lang="fr" className={`${inter.variable} ${geist.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>

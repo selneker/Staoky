@@ -5,8 +5,8 @@ import type { KeyboardEvent } from 'react';
 import { FILL, LIGHT_DELAY, POP, POP_FROM, POP_KICK, ROLL, atRest, make, step } from '@/lib/spring';
 
 /**
- * Star rating from designbookmark, rebuilt on the project's own spring engine (the
- * same one BottomBar uses). The demo's springs are kept exactly: fill 300/24,
+ * Star rating from designbookmark, rebuilt on the project's own spring engine
+ * (`lib/spring.ts`). The demo's springs are kept exactly: fill 300/24,
  * pop 520/13, word roll 260/22, a pop that starts squashed at 0.7 with a kick of 7,
  * and one star lighting every 50 ms. The demo's colours are adapted: the reference
  * fills with a `--yellow` token that Design Web V3 does not define, so the stars fill

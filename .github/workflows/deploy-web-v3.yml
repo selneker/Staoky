@@ -1,0 +1,42 @@
+name: Deploy Web V3
+
+# Web V3 is what staoky.fondeo.store serves. Same rule as the API: a merge into
+# main deploys, checks first. The Astro app in `web/` is deliberately not wired:
+# its wrangler config claims the same Worker name, so deploying it would replace
+# this site. It stays a manual rollback path.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'web-v3/**'
+      - '.github/workflows/deploy-web-v3.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-web-v3
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web-v3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web-v3/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Build with OpenNext and deploy
+        env:
+          # Inlined at build time: the CSP and every browser fetch depend on it.
+          NEXT_PUBLIC_API_URL: https://api.staoky.fondeo.store
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npm run deploy

@@ -1,0 +1,28 @@
+name: Migrate database
+
+# Manual on purpose: a schema change on the production database is a decision, not
+# a side effect of merging. Run this from main before merging the code that needs
+# the new columns, with the DATABASE_URL secret pointing at the production branch.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type staoky-production to confirm a production migration'
+        required: true
+
+jobs:
+  migrate:
+    if: ${{ inputs.confirm == 'staoky-production' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Apply pending migrations
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npm run db:migrate
