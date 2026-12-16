@@ -285,15 +285,47 @@ svg {
 }
 
 /* ------------------------------ header ---------------------------- */
+/* fourmula.ai header: the brand on the left, one floating pill in the middle
+   (menu, theme, scroll progress) and the account + CTA on the right. The pill
+   opens into the menu panel: the panel starts at the pill's exact size and
+   grows out of it, 420 ms out / 300 ms back. Colours are the reference's:
+   near-black pill on a light page, #d9d9d9 panel, and the inverted pair in
+   dark mode. */
 
 .app-site-header {
+  --hd-pill-h: 40px;
+  --hd-gutter: 27px;
+  --hd-offset: -10px;
+  --hd-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --hd-pill: #020108;
+  --hd-pill-fg: #ffffff;
+  --hd-chip: rgba(255, 255, 255, 0.2);
+  --hd-panel: #d9d9d9;
+  --hd-panel-fg: #020108;
+  --hd-label: rgba(2, 1, 8, 0.68);
+  --hd-line: rgba(2, 1, 8, 0.2);
+  --hd-ring: rgba(2, 1, 8, 0.2);
+  --hd-cta: #020108;
+  --hd-cta-fg: #ffffff;
+
   position: sticky;
   top: 0;
   z-index: 30;
   width: 100%;
-  padding: 14px var(--page-gutter);
+  padding: 20px var(--hd-gutter);
   background: transparent;
-  backdrop-filter: blur(14px);
+  font-family: var(--font-geist-sans), Inter, sans-serif;
+}
+
+:root[data-theme='dark'] .app-site-header {
+  --hd-pill: #272727;
+  --hd-panel: #1a1a1a;
+  --hd-panel-fg: #ffffff;
+  --hd-label: rgba(255, 255, 255, 0.68);
+  --hd-line: rgba(255, 255, 255, 0.2);
+  --hd-ring: rgba(255, 255, 255, 0.2);
+  --hd-cta: #ffffff;
+  --hd-cta-fg: #0a0a0a;
 }
 
 .site-header {
@@ -301,16 +333,14 @@ svg {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  height: 52px;
-  min-height: 52px;
+  height: var(--hd-pill-h);
   position: relative;
 }
 
 .header-left {
   display: flex;
   align-items: center;
-  min-width: 0;
-  height: 52px;
+  height: var(--hd-pill-h);
 }
 
 .header-brand {
@@ -318,176 +348,398 @@ svg {
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 44px;
-  height: 44px;
-  margin-right: 8px;
-  border-radius: 12px;
-  color: var(--ink);
-  transition: background-color 0.16s;
+  transition: opacity 0.2s;
 }
 
 .header-brand:hover {
-  background: var(--section-surface);
+  opacity: 0.64;
 }
 
-/* ----------------------------- bottom bar ------------------------- */
-/* designbookmark bottom bar, at the top: the picked tab opens to show its name
-   while the old one closes, the highlight follows its live box, and the icon
-   squashes then pops. Springs: label 300/26, icon 520/14, highlight 340/28. */
+/* the mark is a near-black tile: on the dark canvas the tile disappears and the
+   light glyph is what reads, so it is deliberately not inverted */
 
-.bb {
+/* the pill, and the panel that grows out of it */
+
+.hd-center {
   position: absolute;
   left: 50%;
   top: 0;
   transform: translateX(-50%);
+}
+
+.hd-pill {
+  position: relative;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px;
-  isolation: isolate;
-  touch-action: pan-y;
+  gap: 20px;
+  height: var(--hd-pill-h);
+  padding: 0 6.6px;
+  border-radius: 999px;
+  background: var(--hd-pill);
+  color: var(--hd-pill-fg);
+  font-size: 14px;
+  line-height: 1;
 }
 
-.bb-item {
-  position: relative;
-  z-index: 1;
+.hd-menu {
   display: flex;
   align-items: center;
-  height: 44px;
-  padding: 0 13px;
-  border-radius: 999px;
-  color: var(--secondary);
-  font: inherit;
-  overflow: hidden;
-  transition: color 0.25s;
-  touch-action: pan-y;
+  gap: 10px;
+  height: 100%;
+  padding-left: 6.6px;
+  color: inherit;
+  transition: opacity 0.2s;
 }
 
-.bb-item[aria-selected='true'] {
-  color: var(--ink);
+.hd-menu:hover {
+  opacity: 0.64;
 }
 
-.bb-icon {
-  display: grid;
-  place-items: center;
+.hd-bars {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
   width: 22px;
   height: 22px;
   flex: none;
-  will-change: transform;
 }
 
-.bb-name {
+.hd-bars i {
   display: block;
-  overflow: hidden;
+  width: 100%;
+  height: 1px;
+  background: currentColor;
+  transition: transform 0.34s var(--hd-ease);
+}
+
+.hd-bars i:first-child {
+  transform: translateY(-3px);
+}
+
+.hd-bars i:last-child {
+  transform: translateY(3px);
+}
+
+.hd-menu[aria-expanded='true'] .hd-bars i:first-child {
+  transform: rotate(45deg);
+}
+
+.hd-menu[aria-expanded='true'] .hd-bars i:last-child {
+  transform: rotate(-45deg);
+}
+
+.hd-menu-label {
+  display: block;
+  flex: none;
+  width: 46px;
+  font-weight: 400;
+  letter-spacing: -0.02em;
   white-space: nowrap;
-  width: 0;
-  opacity: 0;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
 }
 
-.bb-hl {
-  position: absolute;
-  left: 0;
-  top: 4px;
-  height: 44px;
-  border-radius: 999px;
-  background: var(--section-surface);
-  box-shadow: 0 1px 2px rgba(10, 10, 12, 0.08);
-  will-change: transform, width;
-}
-
-:root[data-theme='dark'] .bb-hl {
-  background: color-mix(in srgb, var(--ink) 10%, transparent);
-  box-shadow: none;
-}
-
-.header-utilities {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.header-theme {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
+.hd-theme {
   display: grid;
   place-items: center;
-  color: var(--ink);
-  transition: background-color 0.16s;
+  width: 27px;
+  height: 27px;
+  flex: none;
+  border: 1px solid var(--hd-chip);
+  border-radius: 999px;
+  color: inherit;
+  transition: border-color 0.2s;
 }
 
-.header-theme:hover {
-  background: var(--section-surface);
+.hd-theme:hover {
+  border-color: rgba(255, 255, 255, 0.65);
 }
 
-.header-account-link {
-  --cta-h: 36px;
-  --cta-icon: 13px;
-  margin-left: 2px;
-}
-
-.header-account-icon {
+.hd-sun {
   display: none;
 }
 
-@media (max-width: 700px) {
-  .header-account-label {
+:root[data-theme='dark'] .hd-sun {
+  display: block;
+}
+
+:root[data-theme='dark'] .hd-theme-moon {
+  display: none;
+}
+
+.hd-prc {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 27px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--hd-chip);
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 8.6px;
+}
+
+.hd-account {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  flex: none;
+  border: 1px solid var(--hd-ring);
+  border-radius: 999px;
+  color: var(--hd-pill);
+  transition: border-color 0.2s;
+}
+
+.hd-account:hover {
+  border-color: currentColor;
+}
+
+.hd-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: var(--hd-cta);
+  color: var(--hd-cta-fg);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  transition: opacity 0.2s;
+}
+
+.hd-cta:hover {
+  opacity: 0.82;
+}
+
+/* the panel behind the pill */
+
+.hd-panel {
+  position: absolute;
+  left: 50%;
+  top: var(--hd-offset);
+  z-index: 1;
+  transform: translateX(-50%);
+  height: 40px;
+  overflow: hidden;
+  border-radius: 26.6px;
+  background: var(--hd-panel);
+  color: var(--hd-panel-fg);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    width 0.3s var(--hd-ease),
+    height 0.3s var(--hd-ease),
+    opacity 0.1s ease 0.2s,
+    visibility 0s linear 0.3s;
+}
+
+.hd-panel[data-open='true'] {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    width 0.42s var(--hd-ease),
+    height 0.42s var(--hd-ease),
+    opacity 0.1s ease,
+    visibility 0s;
+}
+
+.hd-panel-inner {
+  padding: 83px 17px 33px;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.hd-panel-inner::-webkit-scrollbar {
+  display: none;
+}
+
+.hd-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8.6px;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.hd-panel[data-open='true'] .hd-section {
+  opacity: 1;
+  transition: opacity 0.24s ease calc(0.12s + var(--i) * 0.045s);
+}
+
+.hd-section + .hd-section {
+  margin-top: 40px;
+}
+
+.hd-section--lined {
+  padding-top: 20px;
+  border-top: 1px solid var(--hd-line);
+}
+
+.hd-section-label {
+  font-size: 11px;
+  line-height: 1.36;
+  letter-spacing: -0.01em;
+  color: var(--hd-label);
+}
+
+.hd-links {
+  display: flex;
+  flex-direction: column;
+  gap: 2.66px;
+}
+
+.hd-link {
+  display: block;
+  height: 1.5em;
+  color: var(--hd-panel-fg);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: -0.008em;
+}
+
+.hd-link--sm {
+  font-size: 12px;
+}
+
+/* the window sits on the roll, not on the link, so the link keeps its focus ring */
+.hd-roll {
+  display: block;
+  height: 1.5em;
+  overflow: hidden;
+  transition: transform 0.36s var(--hd-ease);
+}
+
+.hd-roll > span {
+  display: block;
+  height: 1.5em;
+}
+
+.hd-link:hover .hd-roll,
+.hd-link:focus-visible .hd-roll {
+  transform: translateY(-50%);
+}
+
+/* the global focus ring squares off; these controls are capsules */
+.hd-pill :focus-visible,
+.header-right :focus-visible,
+.hd-auth :focus-visible,
+.hd-link:focus-visible {
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+
+.hd-auth {
+  display: none;
+  align-items: center;
+  gap: 8.6px;
+  margin-top: 40px;
+}
+
+.hd-auth .hd-cta {
+  flex: 1;
+  height: 44px;
+}
+
+.hd-auth .hd-account {
+  width: 44px;
+  height: 44px;
+}
+
+@media (max-width: 767px) {
+  body.hd-locked {
+    overflow: hidden;
+  }
+
+  .app-site-header {
+    --hd-gutter: 16px;
+    --hd-offset: -6px;
+    padding: 16px var(--hd-gutter);
+  }
+
+  .hd-center {
+    left: auto;
+    right: 0;
+    transform: none;
+  }
+
+  .header-right {
     display: none;
   }
 
-  .header-account-icon {
-    display: block;
+  .hd-auth {
+    display: flex;
   }
 
-  .header-account-link {
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    border-radius: 50%;
-    justify-content: center;
-    overflow: visible;
-  }
-
-  .header-account-link::after {
-    display: none;
+  .hd-panel {
+    border-radius: 32px;
   }
 }
 
 @media (max-width: 520px) {
-  .header-brand {
-    display: none;
-  }
-}
-
-@media (max-width: 480px) {
-  .bb {
-    gap: 0;
+  .app-site-header {
+    --hd-pill-h: 48px;
   }
 
-  .bb-name {
-    display: none;
-  }
-
-  .bb-item {
+  .hd-pill {
+    gap: 24px;
     padding: 0 8px;
+    font-size: 16px;
+  }
+
+  .hd-menu {
+    padding-left: 8px;
+  }
+
+  .hd-bars {
+    width: 26px;
+    height: 26px;
+  }
+
+  .hd-menu-label {
+    width: 52px;
+  }
+
+  .hd-theme {
+    width: 32px;
+    height: 32px;
+  }
+
+  .hd-prc {
+    width: 56px;
+    height: 32px;
+  }
+
+  .hd-link {
+    font-size: 17px;
   }
 }
 
-@media (max-width: 360px) {
-  .header-theme {
-    display: none;
-  }
-
-  .site-header {
-    gap: 10px;
+@media (prefers-reduced-motion: reduce) {
+  .hd-panel,
+  .hd-panel[data-open='true'],
+  .hd-section,
+  .hd-panel[data-open='true'] .hd-section,
+  .hd-roll,
+  .hd-bars i {
+    transition-duration: 1ms;
+    transition-delay: 0s;
   }
 }
-
-
-
 /* ------------------------------ page shell ------------------------ */
 
 .homepage {

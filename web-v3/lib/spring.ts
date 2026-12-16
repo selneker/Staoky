@@ -1,7 +1,7 @@
 /**
  * The spring engine designbookmark ships with its components, kept as values so the
  * demo's stiffness and damping can be asserted instead of trusted. `StarRating` uses
- * the same three springs; BottomBar keeps its own copy.
+ * all three.
  */
 export interface Spring {
   x: number;
