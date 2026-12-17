@@ -74,11 +74,29 @@ no reset flow to attack.
 
 - MacroDroid: shared secret in `x-sms-gateway-secret`, compared in constant
   time (SHA-256 then constant-time compare, so length leaks nothing).
-  Optional IP allowlist. The secret is mandatory in production
+  Optional IP allowlist (`MACRODROID_IP_ALLOWLIST`), enforced as soon as it is
+  set. Optional freshness guard (`MACRODROID_REQUIRE_FRESHNESS=true`):
+  the macro must then send `X-Sms-Timestamp: {system_time}` (Unix seconds) and
+  the request is refused before the body is read unless
+  `|now − timestamp| ≤ MACRODROID_FRESHNESS_TOLERANCE_SECONDS` (default 300).
+  **This bounds the replay window; it is neither authentication nor proof that
+  a request was never processed.** An exact replay is deduped by `external_id`,
+  and the payment CAS stops a double confirmation, but a modified body with a
+  fresh (or reused) timestamp is accepted. See
+  `docs/security/STAOKY_SECURITY_REMEDIATION.md` §1.7.
+  Both checks fail closed; a deployment with neither enabled logs
+  `sms.webhook_weak_auth`. The secret is mandatory in production
   (`src/env.ts` refinement).
+  *MacroDroid limits:* the HTTP Request action sets header params from magic
+  text, so `{system_time}` is native; a stable egress IP is **not** available on
+  mobile data (carrier NAT); HMAC needs the Java Code action (BeanShell +
+  `javax.crypto.Mac`) and is not native. Freshness + the shared secret is the
+  practical control; see `docs/security/STAOKY_SECURITY_REMEDIATION.md` §1.
 - Shop2Topup: `X-Shop2Topup-Signature: sha256=<hex>` = HMAC-SHA256 of the **raw
   body** with `S2U_WEBHOOK_SECRET`, verified before parsing. A malformed or
-  missing header is rejected.
+  missing header is rejected. An unsigned request is answered as the URL probe
+  and writes nothing. Order-state transitions only move an order out of
+  `SUBMITTING`/`SUBMITTED`; an unpaid order can never be marked delivered.
 
 ## 3. Authorisation
 
@@ -144,7 +162,12 @@ This is the highest-risk area, so it is enforced in depth:
   600/min. OTP attempts per challenge are capped in the database (5).
 - This is a convenience layer only; isolate memory is not shared and resets on
   deploy. **Cloudflare WAF rate-limiting rules are the real control** (see
-  `docs/DEPLOYMENT.md` §5), plus Bot Fight Mode.
+  `docs/DEPLOYMENT.md` §5), plus Bot Fight Mode. The exact rules are spelled out
+  in `docs/security/STAOKY_SECURITY_REMEDIATION.md` §2.
+- Optional distributed layer: when a `RATE_LIMIT_KV` KV namespace is bound (in
+  `wrangler.jsonc`), `src/lib/rate-limit.ts` also enforces a fixed-window counter
+  in KV. It is best-effort (KV is eventually consistent and the counter is not
+  atomic) and the in-memory layer still applies; a KV error falls back to it.
 - Optional hardening: Cloudflare Access (service token) in front of
   `/v1/admin`, so a stolen admin session is not enough from an unknown network.
 

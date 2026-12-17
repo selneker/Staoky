@@ -69,6 +69,13 @@ const envSchema = z
 
     MACRODROID_WEBHOOK_SECRET: optionalString,
     MACRODROID_IP_ALLOWLIST: z.string().default(''),
+    /**
+     * Reject a forwarded SMS whose `X-Sms-Timestamp` is missing or outside the
+     * tolerance window. Off by default so an existing macro keeps working; turn
+     * it on once the macro sends the timestamp header (see docs/SECURITY.md).
+     */
+    MACRODROID_REQUIRE_FRESHNESS: booleanish,
+    MACRODROID_FRESHNESS_TOLERANCE_SECONDS: z.coerce.number().int().min(1).max(3600).default(300),
     PAYMENT_EVENT_RETENTION_DAYS: intWithDefault(30, 1),
 
     ORANGE_MONEY_NUMBER: z.string().default(''),
@@ -191,7 +198,12 @@ export type AppConfig = Readonly<{
     tokenUrl: string;
     jwksUrl: string;
   };
-  macrodroid: { secret: string | undefined; ipAllowlist: string[] };
+  macrodroid: {
+    secret: string | undefined;
+    ipAllowlist: string[];
+    requireFreshness: boolean;
+    freshnessToleranceSeconds: number;
+  };
   paymentEventRetentionDays: number;
   orangeMoney: { number: string | undefined; name: string };
   paymentTtlMinutes: number;
@@ -214,6 +226,8 @@ export type AppConfig = Readonly<{
 export interface Env {
   ENVIRONMENT?: string;
   DATABASE_URL: string;
+  /** Optional KV namespace for distributed rate limiting; absent means in-memory only. */
+  RATE_LIMIT_KV?: KVNamespace;
   PUBLIC_BASE_URL?: string;
   APP_BASE_URL?: string;
   CORS_ORIGINS?: string;
@@ -246,6 +260,8 @@ export interface Env {
   GOOGLE_JWKS_URL?: string;
   MACRODROID_WEBHOOK_SECRET?: string;
   MACRODROID_IP_ALLOWLIST?: string;
+  MACRODROID_REQUIRE_FRESHNESS?: string;
+  MACRODROID_FRESHNESS_TOLERANCE_SECONDS?: string;
   PAYMENT_EVENT_RETENTION_DAYS?: string;
   ORANGE_MONEY_NUMBER?: string;
   ORANGE_MONEY_NAME?: string;
@@ -328,6 +344,8 @@ export function loadConfig(env: Env): AppConfig {
       ipAllowlist: parsedEnv.MACRODROID_IP_ALLOWLIST.split(',')
         .map((ip) => ip.trim())
         .filter(Boolean),
+      requireFreshness: parsedEnv.MACRODROID_REQUIRE_FRESHNESS ?? false,
+      freshnessToleranceSeconds: parsedEnv.MACRODROID_FRESHNESS_TOLERANCE_SECONDS,
     },
     paymentEventRetentionDays: parsedEnv.PAYMENT_EVENT_RETENTION_DAYS,
     orangeMoney: {

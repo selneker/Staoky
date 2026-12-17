@@ -51,6 +51,29 @@ describe('production mail configuration', () => {
   });
 });
 
+describe('MacroDroid webhook configuration', () => {
+  it('defaults to no freshness requirement, no IP allowlist and a 5-minute window', () => {
+    const config = loadConfig(productionEnv());
+    expect(config.macrodroid.requireFreshness).toBe(false);
+    expect(config.macrodroid.ipAllowlist).toEqual([]);
+    expect(config.macrodroid.freshnessToleranceSeconds).toBe(300);
+  });
+
+  it('reads the freshness flag and the IP allowlist', () => {
+    const config = loadConfig(
+      productionEnv({ MACRODROID_REQUIRE_FRESHNESS: 'true', MACRODROID_IP_ALLOWLIST: '1.2.3.4, 5.6.7.8' }),
+    );
+    expect(config.macrodroid.requireFreshness).toBe(true);
+    expect(config.macrodroid.ipAllowlist).toEqual(['1.2.3.4', '5.6.7.8']);
+  });
+
+  it('refuses an absurd freshness window', () => {
+    expect(() => loadConfig(productionEnv({ MACRODROID_FRESHNESS_TOLERANCE_SECONDS: '99999' }))).toThrow(
+      /MACRODROID_FRESHNESS_TOLERANCE_SECONDS/,
+    );
+  });
+});
+
 describe('google configuration', () => {
   it('allows Google OAuth to be absent and derives the callback URL from PUBLIC_BASE_URL', () => {
     const config = loadConfig(productionEnv());

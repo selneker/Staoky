@@ -1,0 +1,115 @@
+name: CI
+
+# Pull-request gate. The deploy workflows only run on a merge to main, so the
+# checks that actually protect the money paths have to run here, before merge.
+# The integration job creates a disposable Neon branch and deletes it afterwards;
+# it never points at the shared dev or production database.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: API — typecheck, unit, audit, secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # gitleaks scans the full history.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test:unit
+      # Production dependencies only: dev-tool advisories are triaged separately.
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+      # GITLEAKS_LICENSE is only required for organisation repositories.
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+
+  web:
+    name: Web V3 — typecheck, unit, audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web-v3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web-v3/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+  integration:
+    name: API — integration on a disposable Neon branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: api
+    # Requires the Neon GitHub integration (or manual secrets):
+    #   vars.NEON_PROJECT_ID, secrets.NEON_API_KEY
+    # Without them this job fails on purpose: an unconfigured isolated database
+    # must not silently downgrade the gate.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Expire the branch after one day even if cleanup fails
+        run: echo "EXPIRES_AT=$(date -u --date '+1 day' +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_ENV"
+      - name: Create the disposable Neon branch
+        id: neon
+        uses: neondatabase/create-branch-action@v6
+        with:
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          branch_name: ci-${{ github.run_id }}-${{ github.run_attempt }}
+          api_key: ${{ secrets.NEON_API_KEY }}
+          expires_at: ${{ env.EXPIRES_AT }}
+          # Action defaults: role neondb_owner, database neondb. Set both here if
+          # the Neon project uses different names.
+      - name: Apply migrations to the disposable branch
+        env:
+          DATABASE_URL: ${{ steps.neon.outputs.db_url }}
+        run: npm run db:migrate
+      - name: Integration tests (isolated, disposable database)
+        env:
+          DATABASE_URL: ${{ steps.neon.outputs.db_url }}
+          ENVIRONMENT: test
+          ADMIN_EMAIL: owner@example.test
+          AUTH_PEPPER: ci-only-pepper-at-least-32-characters
+          MAIL_PROVIDER: memory
+          MACRODROID_WEBHOOK_SECRET: ci-only-macrodroid-secret
+        run: npm run test:integration
+      - name: Delete the disposable branch
+        if: always()
+        # Cleanup must not mask the real result; the branch also expires in a day.
+        continue-on-error: true
+        uses: neondatabase/delete-branch-action@v3
+        with:
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          branch: ci-${{ github.run_id }}-${{ github.run_attempt }}
+          api_key: ${{ secrets.NEON_API_KEY }}
