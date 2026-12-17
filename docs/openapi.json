@@ -21,7 +21,7 @@
     },
     {
       "name": "Auth",
-      "description": "Passwordless customer authentication (email OTP and magic link)"
+      "description": "Passwordless customer authentication (email OTP, magic link and Google OAuth)"
     },
     {
       "name": "Customer",
@@ -238,6 +238,33 @@
               "integer",
               "null"
             ]
+          }
+        }
+      },
+      "Artwork": {
+        "type": "object",
+        "description": "Confirmed IGDB artwork for one canonical game, shared by all its editions",
+        "properties": {
+          "coverImage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Landscape image for cards and the detail hero"
+          },
+          "iconImage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Square box art for compact icons"
+          },
+          "imageStatus": {
+            "type": "string",
+            "enum": [
+              "verified"
+            ],
+            "description": "Only verified artwork is published"
           }
         }
       },
@@ -566,6 +593,13 @@
                       "items": {
                         "$ref": "#/components/schemas/Game"
                       }
+                    },
+                    "artwork": {
+                      "type": "object",
+                      "description": "Confirmed artwork by canonical slug",
+                      "additionalProperties": {
+                        "$ref": "#/components/schemas/Artwork"
+                      }
                     }
                   }
                 }
@@ -589,6 +623,13 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "artwork": {
+                      "type": "object",
+                      "description": "Confirmed artwork by canonical slug",
+                      "additionalProperties": {
+                        "$ref": "#/components/schemas/Artwork"
+                      }
+                    },
                     "genres": {
                       "type": "array",
                       "items": {
@@ -670,6 +711,13 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "artwork": {
+                      "type": "object",
+                      "description": "Confirmed artwork by canonical slug",
+                      "additionalProperties": {
+                        "$ref": "#/components/schemas/Artwork"
+                      }
+                    },
                     "game": {
                       "allOf": [
                         {
@@ -716,6 +764,43 @@
                             "variants": {
                               "type": "array",
                               "description": "Regional editions of the same canonical game"
+                            },
+                            "editions": {
+                              "type": "array",
+                              "description": "Every edition of the game with its own packs, so a client switches region in place",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "code": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "regionLabel": {
+                                    "type": "string",
+                                    "description": "Region name, or the supplier label when no mapping is reliable"
+                                  },
+                                  "regionNote": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "kinds": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object"
+                                    }
+                                  },
+                                  "products": {
+                                    "type": "array",
+                                    "items": {
+                                      "$ref": "#/components/schemas/Product"
+                                    }
+                                  }
+                                }
+                              }
                             }
                           }
                         }
@@ -913,6 +998,88 @@
           },
           "403": {
             "description": "Account suspended or disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/google/start": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Start the Google OAuth 2.0 authorization-code flow",
+        "description": "Sets a short-lived HttpOnly state cookie bound to the browser and redirects to Google. Sends `error=google_unavailable` back to /sign-in when the Google client is not configured.",
+        "parameters": [
+          {
+            "name": "returnTo",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "/account"
+            },
+            "description": "Same-site relative path to open after sign-in"
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to Google or back to /sign-in with an error code"
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/google/callback": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Google OAuth 2.0 callback: verify state, exchange code, validate ID token, open session",
+        "description": "Validates the signed state cookie against `state`, exchanges `code` server-side, verifies the ID token signature, issuer, audience, expiry and verified email, then creates or links the customer and sets the HttpOnly session cookie. Redirects to /sign-in?error=google_cancelled|google_failed|oauth_state|account_disabled|google_unavailable on failure.",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to the frontend with the session cookie set, or to /sign-in with an error code"
+          },
+          "429": {
+            "description": "Too many requests",
             "content": {
               "application/json": {
                 "schema": {
@@ -1777,6 +1944,11 @@
                     "type": "string",
                     "minLength": 8,
                     "maxLength": 128
+                  },
+                  "gameId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The edition the pack belongs to (required for a game with editions)"
                   }
                 }
               }
@@ -1901,7 +2073,7 @@
           "Orders"
         ],
         "summary": "Create a top-up order and its payment request",
-        "description": "Never delivers: the order waits for a confirmed Orange Money transfer. Send an idempotencyKey to make retries safe.",
+        "description": "Never delivers: the order waits for a confirmed Orange Money transfer. Send an idempotencyKey to make retries safe. A pack from a game with regional editions requires `gameId`: the edition is checked against the pack before anything is written.",
         "security": [
           {
             "bearerAuth": []
@@ -1935,6 +2107,11 @@
                     "type": "string",
                     "minLength": 8,
                     "maxLength": 128
+                  },
+                  "gameId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The edition the pack belongs to (required for a game with editions)"
                   }
                 }
               }
@@ -2387,6 +2564,88 @@
             }
           }
         ]
+      }
+    },
+    "/v1/admin/artwork": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Artwork registry audit: matched, incomplete, missing, needing review",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/artwork/resolve": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Resolve one bounded batch of missing artwork from IGDB",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/admin/customers": {

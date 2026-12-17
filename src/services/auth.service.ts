@@ -344,6 +344,19 @@ async function completeAuth(
   }
   if (!customer) throw new AppError('INTERNAL_ERROR', 'Could not load the account');
 
+  const opened = await openCustomerSession(ctx, customer, meta, method);
+  return { subjectType: 'CUSTOMER', ...opened };
+}
+
+export type CustomerRow = typeof customers.$inferSelect;
+
+/** Opens an audited customer session; shared by email verification and Google sign-in. */
+export async function openCustomerSession(
+  ctx: ServiceContext,
+  customer: CustomerRow,
+  meta: RequestMeta,
+  method: AuthMethod | 'GOOGLE',
+): Promise<{ session: AuthSession; customer: CustomerIdentity }> {
   const session = await createSession(ctx, 'CUSTOMER', customer.id, meta);
   await audit(ctx.db, {
     actorType: 'CUSTOMER',
@@ -355,9 +368,7 @@ async function completeAuth(
     ip: meta.ip ?? null,
     requestId: meta.requestId ?? null,
   });
-
   return {
-    subjectType: 'CUSTOMER',
     session,
     customer: {
       id: customer.id,

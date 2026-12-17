@@ -370,6 +370,38 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.staoky.fondeo.
         },
       },
     },
+    '/v1/auth/google/start': {
+      get: {
+        tags: ['Auth'],
+        summary: 'Start the Google OAuth 2.0 authorization-code flow',
+        description:
+          'Sets a short-lived HttpOnly state cookie bound to the browser and redirects to Google. Sends `error=google_unavailable` back to /sign-in when the Google client is not configured.',
+        parameters: [
+          { name: 'returnTo', in: 'query', schema: { type: 'string', default: '/account' }, description: 'Same-site relative path to open after sign-in' },
+        ],
+        responses: {
+          '302': { description: 'Redirect to Google or back to /sign-in with an error code' },
+          '429': errorResponse('Too many requests'),
+        },
+      },
+    },
+    '/v1/auth/google/callback': {
+      get: {
+        tags: ['Auth'],
+        summary: 'Google OAuth 2.0 callback: verify state, exchange code, validate ID token, open session',
+        description:
+          'Validates the signed state cookie against `state`, exchanges `code` server-side, verifies the ID token signature, issuer, audience, expiry and verified email, then creates or links the customer and sets the HttpOnly session cookie. Redirects to /sign-in?error=google_cancelled|google_failed|oauth_state|account_disabled|google_unavailable on failure.',
+        parameters: [
+          { name: 'code', in: 'query', schema: { type: 'string' } },
+          { name: 'state', in: 'query', schema: { type: 'string' } },
+          { name: 'error', in: 'query', schema: { type: 'string' } },
+        ],
+        responses: {
+          '302': { description: 'Redirect to the frontend with the session cookie set, or to /sign-in with an error code' },
+          '429': errorResponse('Too many requests'),
+        },
+      },
+    },
     '/v1/auth/magic-link/verify': {
       post: {
         tags: ['Auth'],
@@ -816,7 +848,7 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.staoky.fondeo.
     servers: [{ url: publicBaseUrl }],
     tags: [
       { name: 'Public', description: 'Catalogue and payment details' },
-      { name: 'Auth', description: 'Passwordless customer authentication (email OTP and magic link)' },
+      { name: 'Auth', description: 'Passwordless customer authentication (email OTP, magic link and Google OAuth)' },
       { name: 'Customer', description: 'Profile and membership' },
       { name: 'Checkout', description: 'Email captured at checkout: create the account and the top-up order' },
       { name: 'Orders', description: 'Player verification and top-up orders' },

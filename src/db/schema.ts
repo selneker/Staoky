@@ -123,6 +123,8 @@ export const customers = pgTable(
     fullName: text('full_name'),
     /** Set the first time an email OTP or magic link is verified. */
     emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
+    /** Google's stable account id (`sub`), set the first time that Google account signs in. */
+    googleSub: text('google_sub'),
     status: customerStatusEnum('status').notNull().default('ACTIVE'),
     /** A customer can start the premium trial at most once. */
     trialUsedAt: timestamp('trial_used_at', { withTimezone: true }),
@@ -135,6 +137,8 @@ export const customers = pgTable(
   (t) => [
     uniqueIndex('customers_email_key').on(sql`lower(${t.email})`),
     uniqueIndex('customers_phone_key').on(t.phone),
+    // One Google account maps to one customer; NULLs stay distinct in Postgres.
+    uniqueIndex('customers_google_sub_key').on(t.googleSub),
   ],
 );
 

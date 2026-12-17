@@ -43,6 +43,17 @@ no reset flow to attack.
   stop mail bombing.
 - Codes and links are never logged and never returned in an API response;
   production refuses `MAIL_PROVIDER=console` (development-only transport).
+- **Google OAuth 2.0** (optional, enabled only when `GOOGLE_CLIENT_ID` and
+  `GOOGLE_CLIENT_SECRET` are both set): authorization-code flow with a random
+  state carried by a signed, HttpOnly, `SameSite=Lax` state cookie scoped to
+  `/v1/auth/google` (10-minute TTL). The callback exchanges the code
+  server-side with the client secret, never in the browser, then verifies the
+  ID token locally against Google's JWKS: RS256 signature, issuer, audience =
+  our client id, expiry and `email_verified === true`. Accounts link by Google
+  `sub` first, then by verified e-mail; an account already bound to a different
+  Google id is never re-linked, and suspended customers are refused. `returnTo`
+  only accepts same-site relative paths, so the callback cannot become an open
+  redirect. Client secret values never reach the redirect URL or logs.
 
 ### Sessions
 

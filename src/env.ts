@@ -57,6 +57,16 @@ const envSchema = z
     IGDB_CLIENT_ID: optionalString,
     IGDB_CLIENT_SECRET: optionalString,
 
+    /** Google OAuth 2.0: server-side authorization-code flow with PKCE-free state cookie. */
+    GOOGLE_CLIENT_ID: optionalString,
+    GOOGLE_CLIENT_SECRET: optionalString,
+    /** Defaults to `${PUBLIC_BASE_URL}/v1/auth/google/callback`. */
+    GOOGLE_REDIRECT_URI: optionalString,
+    /** Provider endpoints; defaults are Google's. Override only for the local E2E mock. */
+    GOOGLE_AUTHORIZE_URL: optionalString,
+    GOOGLE_TOKEN_URL: optionalString,
+    GOOGLE_JWKS_URL: optionalString,
+
     MACRODROID_WEBHOOK_SECRET: optionalString,
     MACRODROID_IP_ALLOWLIST: z.string().default(''),
     PAYMENT_EVENT_RETENTION_DAYS: intWithDefault(30, 1),
@@ -95,6 +105,13 @@ const envSchema = z
       .transform((value) => (value === true || value === 'true' || value === '1' ? true : undefined)),
   })
   .superRefine((env, ctx) => {
+    if (Boolean(env.GOOGLE_CLIENT_ID) !== Boolean(env.GOOGLE_CLIENT_SECRET)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['GOOGLE_CLIENT_ID'],
+        message: 'GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together',
+      });
+    }
     if (env.ENVIRONMENT !== 'production') return;
     const require = (key: keyof typeof env, min = 1) => {
       const value = env[key];
@@ -165,6 +182,15 @@ export type AppConfig = Readonly<{
   playerCheckCacheTtlSeconds: number;
   /** IGDB artwork lookup: both halves, or the step stays idle. Read from Worker secrets. */
   igdb: { clientId: string | undefined; clientSecret: string | undefined };
+  /** Google OAuth 2.0: both halves, or the Google button reports itself unavailable. */
+  google: {
+    clientId: string | undefined;
+    clientSecret: string | undefined;
+    redirectUri: string;
+    authorizeUrl: string;
+    tokenUrl: string;
+    jwksUrl: string;
+  };
   macrodroid: { secret: string | undefined; ipAllowlist: string[] };
   paymentEventRetentionDays: number;
   orangeMoney: { number: string | undefined; name: string };
@@ -212,6 +238,12 @@ export interface Env {
   PLAYER_CHECK_CACHE_TTL_SECONDS?: string;
   IGDB_CLIENT_ID?: string;
   IGDB_CLIENT_SECRET?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  GOOGLE_REDIRECT_URI?: string;
+  GOOGLE_AUTHORIZE_URL?: string;
+  GOOGLE_TOKEN_URL?: string;
+  GOOGLE_JWKS_URL?: string;
   MACRODROID_WEBHOOK_SECRET?: string;
   MACRODROID_IP_ALLOWLIST?: string;
   PAYMENT_EVENT_RETENTION_DAYS?: string;
@@ -281,6 +313,16 @@ export function loadConfig(env: Env): AppConfig {
     },
     playerCheckCacheTtlSeconds: parsedEnv.PLAYER_CHECK_CACHE_TTL_SECONDS,
     igdb: { clientId: parsedEnv.IGDB_CLIENT_ID, clientSecret: parsedEnv.IGDB_CLIENT_SECRET },
+    google: {
+      clientId: parsedEnv.GOOGLE_CLIENT_ID,
+      clientSecret: parsedEnv.GOOGLE_CLIENT_SECRET,
+      redirectUri:
+        parsedEnv.GOOGLE_REDIRECT_URI ??
+        `${parsedEnv.PUBLIC_BASE_URL.replace(/\/+$/, '')}/v1/auth/google/callback`,
+      authorizeUrl: parsedEnv.GOOGLE_AUTHORIZE_URL ?? 'https://accounts.google.com/o/oauth2/v2/auth',
+      tokenUrl: parsedEnv.GOOGLE_TOKEN_URL ?? 'https://oauth2.googleapis.com/token',
+      jwksUrl: parsedEnv.GOOGLE_JWKS_URL ?? 'https://www.googleapis.com/oauth2/v3/certs',
+    },
     macrodroid: {
       secret: parsedEnv.MACRODROID_WEBHOOK_SECRET,
       ipAllowlist: parsedEnv.MACRODROID_IP_ALLOWLIST.split(',')

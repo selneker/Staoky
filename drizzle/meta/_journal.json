@@ -43,6 +43,13 @@
       "when": 1797418445242,
       "tag": "0005_low_vertigo",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797491710395,
+      "tag": "0006_google_sub",
+      "breakpoints": true
     }
   ]
 }

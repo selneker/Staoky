@@ -109,6 +109,33 @@ as `Authorization: Bearer <token>`. `POST /v1/auth/session/rotate` rotates the
 cookie, `POST /v1/auth/logout` revokes it. Cookie-authenticated writes must
 carry an allowed `Origin`; requests without one are refused.
 
+### Google OAuth 2.0 (optional)
+
+Google sign-in uses the authorization-code flow. Start it from a browser
+navigation (not `fetch`):
+
+```http
+GET /v1/auth/google/start?returnTo=/account
+→ 302 Location: https://accounts.google.com/o/oauth2/v2/auth?…
+   Set-Cookie: staoky_oauth_state=…; HttpOnly; SameSite=Lax; Path=/v1/auth/google
+
+GET /v1/auth/google/callback?code=…&state=…
+→ 302 Location: https://staoky.fondeo.store/account
+   Set-Cookie: staoky_session=…; HttpOnly; Secure; SameSite=Lax
+```
+
+The state is random, signed with `AUTH_PEPPER` and bound to the browser by the
+short-lived `staoky_oauth_state` cookie; `returnTo` is restricted to same-site
+relative paths (default `/account`). The callback exchanges the code
+server-side, verifies the ID token signature against Google's JWKS and checks
+issuer, audience, expiry and `email_verified`. A verified Google account links
+to an existing customer with the same e-mail address (never re-linking an
+account already bound to another Google id) or creates a new customer. Failures
+redirect to `${APP_BASE_URL}/sign-in?error=google_unavailable|google_cancelled|google_failed|oauth_state|account_disabled`
+without setting a session cookie. When `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET` are unset, `/google/start` redirects with
+`error=google_unavailable`; no account is created and nothing is faked.
+
 The administrator signs in through `/v1/auth/admin/request` +
 `/v1/auth/admin/verify` (or the magic-link variant) with the single
 `ADMIN_EMAIL`; the `staoky_admin_session` cookie is separate from the customer
@@ -121,6 +148,7 @@ one.
 | `GET /v1/health` | none | Liveness (`?deep=1` also checks the database) |
 | `GET /v1/games`, `/v1/games/{code}`, `/v1/plans`, `/v1/payment-details` | none | Catalogue and payment screen data |
 | `POST /v1/auth/request|verify|magic-link/verify` | none | Passwordless customer sign-in |
+| `GET /v1/auth/google/start|callback` | state cookie | Google OAuth 2.0 authorization-code flow (optional) |
 | `GET /v1/auth/session`, `POST /v1/auth/session/rotate|logout` | cookie/bearer | Session state, rotation, revocation |
 | `POST /v1/auth/admin/request|verify|magic-link/verify` | none | Administrator sign-in (owner address only) |
 | `/v1/me*` | customer | Profile, membership, trial, checkout, selection, cancel |
