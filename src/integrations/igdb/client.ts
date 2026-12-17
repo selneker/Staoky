@@ -39,7 +39,7 @@ export interface IgdbGame {
   involved_companies?: IgdbInvolvedCompany[];
 }
 
-export type IgdbImageSize = 't_cover_big' | 't_1080p';
+export type IgdbImageSize = 't_cover_big' | 't_1080p' | 't_thumb';
 
 let token: { value: string; expiresAt: number } | null = null;
 
@@ -73,6 +73,15 @@ async function tokenFor(config: IgdbConfig, fetchImpl: typeof fetch): Promise<st
   return token.value;
 }
 
+/** The fields every lookup asks for, and nothing else. */
+const FIELDS =
+  'fields name,cover.image_id,artworks.image_id,screenshots.image_id,' +
+  'involved_companies.company.name,involved_companies.developer,involved_companies.publisher;';
+
+function quotable(name: string): string {
+  return name.replace(/["\\]/g, ' ').trim();
+}
+
 /**
  * Candidate games for a name. `search` is fuzzy by nature — the caller decides
  * whether a candidate is really the game, this function never guesses.
@@ -82,12 +91,36 @@ export async function igdbSearch(
   name: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<IgdbGame[]> {
-  const body = [
-    `search "${name.replace(/["\\]/g, ' ')}";`,
-    'fields name,cover.image_id,artworks.image_id,screenshots.image_id,',
-    'involved_companies.company.name,involved_companies.developer,involved_companies.publisher;',
-    'limit 10;',
-  ].join(' ');
+  return igdbQuery(config, `search "${quotable(name)}"; ${FIELDS} limit 10;`, fetchImpl);
+}
+
+/**
+ * The title IGDB stores under exactly this name. Used once a game is known on
+ * IGDB under an official alternative name: `search` ranks expansions and DLC
+ * above the base game, an equality never does.
+ */
+export async function igdbByName(
+  config: IgdbConfig,
+  name: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<IgdbGame[]> {
+  return igdbQuery(config, `${FIELDS} where name = "${quotable(name)}"; limit 10;`, fetchImpl);
+}
+
+/** One record by its IGDB id: the deterministic form, used for a pinned alias. */
+export async function igdbById(
+  config: IgdbConfig,
+  id: number,
+  fetchImpl: typeof fetch = fetch,
+): Promise<IgdbGame[]> {
+  return igdbQuery(config, `${FIELDS} where id = ${Math.trunc(id)}; limit 1;`, fetchImpl);
+}
+
+async function igdbQuery(
+  config: IgdbConfig,
+  body: string,
+  fetchImpl: typeof fetch,
+): Promise<IgdbGame[]> {
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const access = await tokenFor(config, fetchImpl);

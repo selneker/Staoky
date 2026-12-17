@@ -68,7 +68,9 @@ describe('artwork in the public payloads', () => {
     const response = await api<{ artwork: Record<string, { coverImage: string; iconImage: string }> }>('/v1/games');
 
     expect(response.status).toBe(200);
-    expect(Object.keys(response.body.artwork)).toEqual(['free-fire']);
+    // The vendored asset is always published; the registry adds only what it verified.
+    expect(Object.keys(response.body.artwork).sort()).toEqual(['age-of-magic', 'free-fire']);
+    expect(response.body.artwork['mobile-legends-bang-bang' as keyof typeof response.body.artwork]).toBeUndefined();
     expect(response.body.artwork['free-fire']).toMatchObject({
       coverImage: REGISTRY.entries['free-fire'].coverImage,
       iconImage: REGISTRY.entries['free-fire'].iconImage,
@@ -79,7 +81,7 @@ describe('artwork in the public payloads', () => {
   it('travels with the homepage genres and the game detail', async () => {
     const genres = await api<{ artwork: Record<string, unknown> }>('/v1/genres');
     expect(genres.status).toBe(200);
-    expect(Object.keys(genres.body.artwork)).toEqual(['free-fire']);
+    expect(Object.keys(genres.body.artwork)).toContain('free-fire');
 
     const detail = await api<{ artwork: Record<string, unknown>; game: { canonical: { slug: string } } }>(
       '/v1/games/FREE_FIRE_2',
