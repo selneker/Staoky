@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { artFor, type CanonicalGame } from '@/lib/catalogue';
+import { coverFor, iconFor, type CanonicalGame } from '@/lib/catalogue';
 import { ariary, number } from '@/lib/format';
 
 /**
@@ -7,7 +7,9 @@ import { ariary, number } from '@/lib/format';
  * detail page, and the card says how many there are.
  */
 export function GameCard({ game, label }: { game: CanonicalGame; label: string }) {
-  const art = artFor(game.slug);
+  // Landscape for the plate, square box art for the favicon: two different images.
+  const art = coverFor(game.slug, game.artwork);
+  const icon = iconFor(game.slug, game.artwork);
   const editions = game.editions.length;
 
   return (
@@ -43,8 +45,8 @@ export function GameCard({ game, label }: { game: CanonicalGame; label: string }
         </span>
       </Link>
       <div className="sm-hero-card-foot">
-        {art ? (
-          <img className="card-favicon" src={art} alt="" width={24} height={24} loading="lazy" decoding="async" />
+        {icon ? (
+          <img className="card-favicon" src={icon} alt="" width={24} height={24} loading="lazy" decoding="async" />
         ) : (
           <span className="card-favicon card-favicon--text" aria-hidden="true">
             {label}

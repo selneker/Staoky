@@ -11,7 +11,7 @@ import { FinalCta } from '@/components/FinalCta';
 import { Faq } from '@/components/Faq';
 import { Reviews, type PublicReview, type ReviewSummary } from '@/components/Reviews';
 import { apiPublic } from '@/lib/api';
-import { artFor, type ApiGenre } from '@/lib/catalogue';
+import { coverFor, type ApiGenre, type ArtworkMap } from '@/lib/catalogue';
 import { number } from '@/lib/format';
 import { faqs } from '@/data/catalog';
 
@@ -22,8 +22,9 @@ export default async function HomePage() {
   const reviews: PublicReview[] = result.ok ? result.data.reviews : [];
 
   // The catalogue is the API's: genres, canonical games and pack counts, never invented.
-  const catalogue = await apiPublic<{ genres: ApiGenre[] }>('/v1/genres');
+  const catalogue = await apiPublic<{ genres: ApiGenre[]; artwork: ArtworkMap }>('/v1/genres');
   const genres = catalogue.ok ? catalogue.data.genres : [];
+  const artwork: ArtworkMap = catalogue.ok ? (catalogue.data.artwork ?? {}) : {};
   const gameCount = genres.reduce((total, genre) => total + genre.gameCount, 0);
   const packCount = genres.reduce((total, genre) => total + genre.productCount, 0);
   // Only genres full enough to fill the marquee without repeating a game.
@@ -31,7 +32,7 @@ export default async function HomePage() {
   const heroGames = genres
     .flatMap((genre) => genre.games)
     .flatMap((game) => {
-      const art = artFor(game.slug);
+      const art = coverFor(game.slug, artwork[game.slug]);
       return art ? [{ code: game.code, name: game.name, slug: game.slug, art }] : [];
     })
     .slice(0, 10);
@@ -72,7 +73,7 @@ export default async function HomePage() {
               : 'Le catalogue est momentanément indisponible.'
           }
         />
-        <CategoryTiles genres={homepageGenres} />
+        <CategoryTiles genres={homepageGenres} artwork={artwork} />
       </section>
 
       <section className="mcp-section" id="suivi">

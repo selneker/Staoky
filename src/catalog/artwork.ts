@@ -70,7 +70,9 @@ export function pickArtwork(name: string, candidates: IgdbGame[], now: Date = ne
 
   if (exact.length === 1) {
     const game = exact[0]!;
-    const landscape = game.artworks?.[0]?.image_id ?? game.screenshots?.[0]?.image_id;
+    // Landscape first (official art, then a screenshot); a title IGDB only has box
+    // art for still gets a picture, cropped by the card, rather than a monogram.
+    const landscape = game.artworks?.[0]?.image_id ?? game.screenshots?.[0]?.image_id ?? game.cover?.image_id;
     return entryOf('verified', checkedAt, {
       igdbGameId: game.id,
       matchedName: game.name,

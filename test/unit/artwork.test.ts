@@ -53,6 +53,12 @@ describe('pickArtwork', () => {
     expect(isComplete(entry)).toBe(false);
   });
 
+  it('uses the box art as a landscape when IGDB holds no artwork or screenshot', () => {
+    const entry = pickArtwork('Free Fire', [game({ cover: { image_id: 'cov1' } })]);
+    expect(entry.coverImage).toBe('https://images.igdb.com/igdb/image/upload/t_1080p/cov1.jpg');
+    expect(entry.iconImage).toBe('https://images.igdb.com/igdb/image/upload/t_cover_big/cov1.jpg');
+  });
+
   it('refuses to choose between two exact names', () => {
     const entry = pickArtwork('Free Fire', [game({ id: 1, name: 'Free Fire' }), game({ id: 2, name: 'free fire' })]);
     expect(entry.status).toBe('needs_review');
