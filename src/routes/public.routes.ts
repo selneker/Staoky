@@ -6,6 +6,7 @@ import { parseQuery } from '../lib/validate';
 import type { AppBindings } from '../types';
 import { GENRES, type GenreId } from '../catalog/allowed';
 import { catalogueSections, getGameByCode, listGames, listGenres } from '../services/catalog.service';
+import { artworkMap } from '../services/artwork.service';
 import { listPlans } from '../services/subscriptions.service';
 import { loadEffectiveConfig } from '../services/settings.service';
 
@@ -42,20 +43,22 @@ routes.get('/games', async (c) => {
   );
   const games = await listGames({ db: c.get('db'), config: c.get('config') }, query);
   c.header('Cache-Control', 'public, max-age=60, s-maxage=300');
-  return c.json({ games });
+  // Artwork travels beside the catalogue, keyed by canonical slug: one read, no JOIN.
+  return c.json({ games, artwork: await artworkMap(c.get('db')) });
 });
 
 /** Genres with their canonical games: the homepage section reads this, counts included. */
 routes.get('/genres', async (c) => {
-  const genres = await listGenres({ db: c.get('db'), config: c.get('config') });
+  const ctx = { db: c.get('db'), config: c.get('config') };
+  const [genres, artwork] = await Promise.all([listGenres(ctx), artworkMap(ctx.db)]);
   c.header('Cache-Control', 'public, max-age=120, s-maxage=600');
-  return c.json({ genres });
+  return c.json({ genres, artwork });
 });
 
 routes.get('/games/:code', async (c) => {
   const game = await getGameByCode({ db: c.get('db'), config: c.get('config') }, c.req.param('code'));
   c.header('Cache-Control', 'public, max-age=60, s-maxage=300');
-  return c.json({ game });
+  return c.json({ game, artwork: await artworkMap(c.get('db')) });
 });
 
 routes.get('/plans', async (c) => {

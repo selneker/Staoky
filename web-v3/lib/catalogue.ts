@@ -70,6 +70,18 @@ export interface ApiEdition {
 
 export type ProductKind = 'currency' | 'subscription' | 'pass' | 'bundle' | 'other';
 
+/**
+ * Confirmed artwork the API resolved for one canonical game. Keyed by canonical
+ * slug, so every regional edition shares the same images.
+ */
+export interface ApiArtwork {
+  coverImage: string | null;
+  iconImage: string | null;
+  imageStatus: 'verified';
+}
+
+export type ArtworkMap = Record<string, ApiArtwork>;
+
 /** The only kinds the database accepts, in the order the site shows them. */
 export const PRODUCT_KIND_ORDER: ProductKind[] = ['currency', 'subscription', 'pass', 'bundle', 'other'];
 
@@ -98,6 +110,19 @@ export const GAME_ART: Record<string, string> = {
 
 export function artFor(slug: string | null | undefined): string | null {
   return slug ? (GAME_ART[slug] ?? null) : null;
+}
+
+/**
+ * Landscape artwork for a card or a hero: the confirmed API artwork first, the
+ * copy the repository holds as a fallback, the monogram when neither exists.
+ */
+export function coverFor(slug: string | null | undefined, artwork?: ApiArtwork | null): string | null {
+  return artwork?.coverImage ?? artFor(slug);
+}
+
+/** Square artwork for a compact icon, same order of preference. */
+export function iconFor(slug: string | null | undefined, artwork?: ApiArtwork | null): string | null {
+  return artwork?.iconImage ?? artFor(slug);
 }
 
 const STOP_WORDS = new Set([
@@ -158,10 +183,12 @@ export interface CanonicalGame {
   code: string;
   productCount: number;
   minPriceMga: number | null;
+  /** Confirmed artwork, shared by every edition of the game. */
+  artwork: ApiArtwork | null;
   editions: Array<{ code: string; name: string; regionNote: string | null; productCount: number }>;
 }
 
-export function groupByCanonical(rows: ApiGame[]): CanonicalGame[] {
+export function groupByCanonical(rows: ApiGame[], artwork: ArtworkMap = {}): CanonicalGame[] {
   const bySlug = new Map<string, CanonicalGame>();
   for (const row of rows) {
     if (!row.canonicalSlug) continue;
@@ -181,6 +208,7 @@ export function groupByCanonical(rows: ApiGame[]): CanonicalGame[] {
         code: row.code,
         productCount: row.productCount,
         minPriceMga: row.minPriceMga,
+        artwork: artwork[row.canonicalSlug] ?? null,
         editions: [edition],
       });
       continue;

@@ -1,11 +1,11 @@
 import Link from 'next/link';
-import { artFor, markLabels, type ApiGenre, type ApiGenreGame } from '@/lib/catalogue';
+import { iconFor, markLabels, type ApiGenre, type ApiGenreGame, type ArtworkMap } from '@/lib/catalogue';
 
 /** One lane holds the eight games the marquee needs to scroll without repeating one. */
 const LANE = 8;
 
-function Mark({ game, label }: { game: ApiGenreGame; label: string }) {
-  const art = artFor(game.slug);
+function Mark({ game, label, artwork }: { game: ApiGenreGame; label: string; artwork: ArtworkMap }) {
+  const art = iconFor(game.slug, artwork[game.slug]);
   if (art) {
     return (
       <img
@@ -31,24 +31,44 @@ function Mark({ game, label }: { game: ApiGenreGame; label: string }) {
  * exists so the track can loop seamlessly. The source sequence never repeats a
  * game, so the loop is the only duplicate on screen.
  */
-function Group({ games, marks, hidden }: { games: ApiGenreGame[]; marks: string[]; hidden?: boolean }) {
+function Group({
+  games,
+  marks,
+  artwork,
+  hidden,
+}: {
+  games: ApiGenreGame[];
+  marks: string[];
+  artwork: ArtworkMap;
+  hidden?: boolean;
+}) {
   return (
     <div className="sm-logo-group" aria-hidden={hidden || undefined}>
       {games.map((game, index) => (
         <div className="sm-category-logo" key={game.slug}>
-          <Mark game={game} label={marks[index] ?? ''} />
+          <Mark game={game} label={marks[index] ?? ''} artwork={artwork} />
         </div>
       ))}
     </div>
   );
 }
 
-function Lane({ games, marks, reverse }: { games: ApiGenreGame[]; marks: string[]; reverse?: boolean }) {
+function Lane({
+  games,
+  marks,
+  artwork,
+  reverse,
+}: {
+  games: ApiGenreGame[];
+  marks: string[];
+  artwork: ArtworkMap;
+  reverse?: boolean;
+}) {
   return (
     <div className="sm-logo-lane">
       <div className={reverse ? 'sm-logo-track sm-logo-track--reverse' : 'sm-logo-track'}>
-        <Group games={games} marks={marks} />
-        <Group games={games} marks={marks} hidden />
+        <Group games={games} marks={marks} artwork={artwork} />
+        <Group games={games} marks={marks} artwork={artwork} hidden />
       </div>
     </div>
   );
@@ -58,7 +78,7 @@ function Lane({ games, marks, reverse }: { games: ApiGenreGame[]; marks: string[
  * The homepage genre section. Only the genres the API flags as full enough get a
  * card; the rest of the catalogue stays reachable through the link below.
  */
-export function CategoryTiles({ genres }: { genres: ApiGenre[] }) {
+export function CategoryTiles({ genres, artwork }: { genres: ApiGenre[]; artwork: ArtworkMap }) {
   if (genres.length === 0) return null;
 
   return (
@@ -75,8 +95,8 @@ export function CategoryTiles({ genres }: { genres: ApiGenre[] }) {
               href={`/games?genre=${encodeURIComponent(genre.id)}`}
             >
               <div className="sm-category-logos">
-                <Lane games={lane} marks={marks} />
-                <Lane games={lane} marks={marks} reverse />
+                <Lane games={lane} marks={marks} artwork={artwork} />
+                <Lane games={lane} marks={marks} artwork={artwork} reverse />
               </div>
               <div className="sm-library-tile-copy">
                 <h3>{genre.name}</h3>

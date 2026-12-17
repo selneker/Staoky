@@ -5,14 +5,24 @@ import { Check, Clock, Shield } from '@/components/icons';
 import { PackPicker } from '@/components/PackPicker';
 import { Faq } from '@/components/Faq';
 import { apiPublic } from '@/lib/api';
-import { artFor, markLabels, type ApiGame, type ApiGameDetail } from '@/lib/catalogue';
+import {
+  coverFor,
+  iconFor,
+  markLabels,
+  type ApiGame,
+  type ApiGameDetail,
+  type ArtworkMap,
+} from '@/lib/catalogue';
 import { ariary, number } from '@/lib/format';
 
 type Params = { code: string };
 
 async function loadGame(code: string) {
-  const result = await apiPublic<{ game: ApiGameDetail }>(`/v1/games/${encodeURIComponent(code)}`);
-  return result.ok ? result.data.game : null;
+  const result = await apiPublic<{ game: ApiGameDetail; artwork: ArtworkMap }>(
+    `/v1/games/${encodeURIComponent(code)}`,
+  );
+  if (!result.ok) return { game: null, artwork: {} as ArtworkMap };
+  return { game: result.data.game, artwork: result.data.artwork ?? ({} as ArtworkMap) };
 }
 
 /**
@@ -31,7 +41,7 @@ export async function generateStaticParams(): Promise<Params[]> {
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { code } = await params;
-  const game = await loadGame(code);
+  const { game } = await loadGame(code);
   if (!game) return { title: 'Jeu introuvable' };
   const name = game.canonical?.name ?? game.bigCategoryName ?? game.name;
   const genre = game.genreName?.toLowerCase() ?? 'recharge mobile';
@@ -43,11 +53,14 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 
 export default async function GamePage({ params }: { params: Promise<Params> }) {
   const { code } = await params;
-  const game = await loadGame(code);
+  const { game, artwork } = await loadGame(code);
   if (!game) notFound();
 
   const name = game.canonical?.name ?? game.bigCategoryName ?? game.name;
-  const art = artFor(game.canonical?.slug ?? null);
+  const slug = game.canonical?.slug ?? null;
+  // Landscape for the hero, square box art for the compact badge.
+  const art = coverFor(slug, slug ? artwork[slug] : null);
+  const icon = iconFor(slug, slug ? artwork[slug] : null);
   const [mark] = markLabels([name]);
   // Every edition and its packs are already in the payload: the bar switches in place.
   // An edition with nothing on sale is not a choice, it is a dead end.
@@ -87,9 +100,9 @@ export default async function GamePage({ params }: { params: Promise<Params> }) 
           )}
           {/* The scrim exists to make a photo readable; a monogram plate needs none. */}
           {art ? <span className="game-detail-art-scrim" aria-hidden="true" /> : null}
-          {art ? (
+          {icon ? (
             <span className="game-detail-badge">
-              <img src={art} alt="" width={40} height={40} />
+              <img src={icon} alt="" width={40} height={40} />
             </span>
           ) : null}
         </div>

@@ -53,6 +53,10 @@ const envSchema = z
     S2U_TIMEOUT_MS: intWithDefault(10_000, 1_000),
     PLAYER_CHECK_CACHE_TTL_SECONDS: intWithDefault(86_400, 0),
 
+    /** IGDB (Twitch) artwork lookup. Server-side only: never a browser variable. */
+    IGDB_CLIENT_ID: optionalString,
+    IGDB_CLIENT_SECRET: optionalString,
+
     MACRODROID_WEBHOOK_SECRET: optionalString,
     MACRODROID_IP_ALLOWLIST: z.string().default(''),
     PAYMENT_EVENT_RETENTION_DAYS: intWithDefault(30, 1),
@@ -159,6 +163,8 @@ export type AppConfig = Readonly<{
   integrationsMode: 'live' | 'fake';
   s2u: { baseUrl: string; apiKey: string | undefined; webhookSecret: string | undefined; timeoutMs: number };
   playerCheckCacheTtlSeconds: number;
+  /** IGDB artwork lookup: both halves, or the step stays idle. Read from Worker secrets. */
+  igdb: { clientId: string | undefined; clientSecret: string | undefined };
   macrodroid: { secret: string | undefined; ipAllowlist: string[] };
   paymentEventRetentionDays: number;
   orangeMoney: { number: string | undefined; name: string };
@@ -204,6 +210,8 @@ export interface Env {
   S2U_WEBHOOK_SECRET?: string;
   S2U_TIMEOUT_MS?: string;
   PLAYER_CHECK_CACHE_TTL_SECONDS?: string;
+  IGDB_CLIENT_ID?: string;
+  IGDB_CLIENT_SECRET?: string;
   MACRODROID_WEBHOOK_SECRET?: string;
   MACRODROID_IP_ALLOWLIST?: string;
   PAYMENT_EVENT_RETENTION_DAYS?: string;
@@ -272,6 +280,7 @@ export function loadConfig(env: Env): AppConfig {
       timeoutMs: parsedEnv.S2U_TIMEOUT_MS,
     },
     playerCheckCacheTtlSeconds: parsedEnv.PLAYER_CHECK_CACHE_TTL_SECONDS,
+    igdb: { clientId: parsedEnv.IGDB_CLIENT_ID, clientSecret: parsedEnv.IGDB_CLIENT_SECRET },
     macrodroid: {
       secret: parsedEnv.MACRODROID_WEBHOOK_SECRET,
       ipAllowlist: parsedEnv.MACRODROID_IP_ALLOWLIST.split(',')

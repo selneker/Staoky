@@ -4,6 +4,7 @@ import { logger } from '../lib/logger';
 import type { ServiceContext } from './context';
 import { createSupplierClient } from '../integrations/s2u';
 import { progressCatalogSync, syncCatalog } from './catalog.service';
+import { resolveArtworkBatch } from './artwork.service';
 import { reconcileDeliveries, submitOrderDelivery } from './delivery.service';
 import { cleanupAuthArtifacts } from './auth.service';
 import { applyPaymentEffect, expireStalePayments, findPaymentsMissingEffect } from './payments.service';
@@ -22,6 +23,8 @@ export interface JobReport {
   sessionsPruned: number;
   /** Products written by a catalogue sweep the daily job started. */
   catalogSynced: number;
+  /** Games whose artwork the maintenance run resolved. */
+  artworkResolved: number;
 }
 
 /**
@@ -40,6 +43,7 @@ export async function runMaintenance(ctx: ServiceContext): Promise<JobReport> {
     authChallengesPruned: 0,
     sessionsPruned: 0,
     catalogSynced: 0,
+    artworkResolved: 0,
   };
 
   await step('expire_payments', async () => {
@@ -86,6 +90,11 @@ export async function runMaintenance(ctx: ServiceContext): Promise<JobReport> {
   await step('catalog_sweep', async () => {
     const progressed = await progressCatalogSync(ctx);
     if (progressed) report.catalogSynced = progressed.products;
+  });
+
+  // Three games per run at most: fills the artwork registry without spending the budget.
+  await step('artwork', async () => {
+    report.artworkResolved = (await resolveArtworkBatch(ctx)).processed;
   });
 
   logger.info('cron.maintenance', report as unknown as Record<string, unknown>);
