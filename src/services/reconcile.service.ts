@@ -112,7 +112,9 @@ async function step(name: string, run: () => Promise<void>): Promise<void> {
   try {
     await run();
   } catch (error) {
-    logger.error('cron.step_failed', { step: name, error: error instanceof Error ? error.message : String(error) });
+    // The cause carries the driver's own message; without it the log only says "Failed query".
+    const cause = error instanceof Error && error.cause instanceof Error ? ` (cause: ${error.cause.message})` : '';
+    logger.error('cron.step_failed', { step: name, error: `${error instanceof Error ? error.message : String(error)}${cause}` });
   }
 }
 
