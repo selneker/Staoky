@@ -620,3 +620,76 @@ describe('payment confirmation guards and legacy payments', () => {
     expect(await db.select().from(orders).where(and(eq(orders.customerId, session.customerId)))).toHaveLength(0);
   });
 });
+
+describe('immutable subscription payment price', () => {
+  it('keeps the issued amount, reference and instructions valid after a plan price change', async () => {
+    const session = await registerCustomer();
+    const adminToken = await adminSession();
+
+    const free = await checkoutPlan(session, 'FREE');
+    expect(free.status).toBe(201);
+    expect(free.body.payment).toBeNull();
+    expect(await membership(session)).toMatchObject({ planCode: 'FREE', status: 'ACTIVE', active: true });
+
+    const classic = await checkoutPlan(session, 'CLASSIC');
+    expect(classic.status).toBe(201);
+    const issued = classic.body.payment!;
+    const issuedInstructions = classic.body.instructions!;
+    expect(issued.amountMga).toBe(config.membership.classicMga);
+    expect(issuedInstructions.amountMga).toBe(config.membership.classicMga);
+    expect(issuedInstructions.reference).toBe(issued.reference);
+
+    // The plan price moves in the catalogue after the payment was issued.
+    const raised = config.membership.classicMga + 5_000;
+    await db
+      .update(membershipPlans)
+      .set({ priceMga: raised, updatedAt: new Date() })
+      .where(eq(membershipPlans.id, fixtures.planClassicId));
+    const [planRow] = await db.select().from(membershipPlans).where(eq(membershipPlans.id, fixtures.planClassicId));
+    expect(planRow?.priceMga).toBe(raised);
+
+    // The price edit applies no effect: FREE is still the only entitlement.
+    expect(await membership(session)).toMatchObject({ planCode: 'FREE', status: 'ACTIVE', active: true });
+
+    const pending = await api<{
+      pendingPayment: {
+        reference: string;
+        amountMga: number;
+        instructions: { number: string | null; accountName: string; amountMga: number; reference: string };
+      } | null;
+    }>('/v1/me/membership/pending-payment', { token: session.token });
+    expect(pending.status).toBe(200);
+    expect(pending.body.pendingPayment?.amountMga).toBe(config.membership.classicMga);
+    expect(pending.body.pendingPayment?.reference).toBe(issued.reference);
+    expect(pending.body.pendingPayment?.instructions.number).toBe(issuedInstructions.number);
+    expect(pending.body.pendingPayment?.instructions.accountName).toBe(issuedInstructions.accountName);
+    expect(pending.body.pendingPayment?.instructions.amountMga).toBe(config.membership.classicMga);
+    expect(pending.body.pendingPayment?.instructions.reference).toBe(issued.reference);
+
+    // The customer is confirmed for the amount they were told to send.
+    const confirmed = await confirmAsAdmin(adminToken, issued.id, { amountMga: config.membership.classicMga });
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.effect.applied).toBe(true);
+    expect(confirmed.body.effect.reviewRequired).toBe(false);
+
+    const [row] = await db.select().from(payments).where(eq(payments.id, issued.id));
+    expect(row?.status).toBe('CONFIRMED');
+    expect(row?.amountMga).toBe(config.membership.classicMga);
+    expect(row?.expectedAmountMga).toBe(config.membership.classicMga);
+    expect(row?.reference).toBe(issued.reference);
+    expect(row?.effectAppliedAt).not.toBeNull();
+    const metadata = row?.metadata as
+      | { targetPlanCode?: string; instructions?: { number: string | null; accountName: string } }
+      | null;
+    expect(metadata?.targetPlanCode).toBe('CLASSIC');
+    expect(metadata?.instructions).toEqual({
+      number: issuedInstructions.number,
+      accountName: issuedInstructions.accountName,
+    });
+
+    const active = await membership(session);
+    expect(active.planCode).toBe('CLASSIC');
+    expect(active.status).toBe('ACTIVE');
+    expect(active.active).toBe(true);
+  });
+});

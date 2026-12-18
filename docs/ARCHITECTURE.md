@@ -235,6 +235,13 @@ recipient details.
 - Cancellation: for a paid plan sets `cancel_at_period_end`; a trial, free plan
   or empty pending shell expires immediately; in every case it rejects pending
   plan-change payments (`MEMBERSHIP_CANCELED`).
+- Membership gate (approved product decision, frontend not implemented): a
+  top-up without an eligible plan never triggers a silent FREE activation. The
+  checkout shows a membership-required state and links to the plans page, the
+  customer selects FREE, CLASSIC or PREMIUM explicitly after signing in, and
+  returns to the same product/player context with the pack and player ID
+  revalidated before the order. Subscription selection and top-up ordering stay
+  separate purchase journeys. See `docs/checkout/PAYMENT_SCREEN.md` §7.1.
 
 ## 8. Request pipeline
 

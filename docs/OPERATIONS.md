@@ -86,6 +86,89 @@ only). If a customer overpays by a small amount and you want to accept it,
 raise the tolerance temporarily in the Worker config, or confirm manually with
 the real amount. Refund the difference outside the system.
 
+### 2.6 Confirmed payment whose subscription effect was refused (`metadata.effectRefused`)
+
+A subscription payment can be `CONFIRMED` — the Orange Money transfer is real —
+while its plan effect was refused. `applyPaymentEffect` then leaves
+`payments.effect_applied_at` NULL, writes
+`metadata.effectRefused = { outcome, at }` and logs
+`payment.subscription_effect_refused` with `{ paymentId, subscriptionId, outcome }`.
+It never activates the target plan and never extends the current entitlement, and
+the row is excluded from the cron retry query (`findPaymentsMissingEffect`), so it
+stays `CONFIRMED` until a human resolves it.
+
+`outcome` values: `CONFLICT` (subscription already advanced, canceled at period
+end, or in a state that cannot be activated), `NOT_FOUND` (subscription row
+missing), `INVALID_TARGET_PLAN` (malformed staged metadata, plan inactive or
+zero-priced, or plan code mismatch), `UNDERPAID` (confirmed amount below the
+frozen `expected_amount_mga`).
+
+**Available today — detection only, from the database or Worker logs.**
+`GET /v1/admin/payments` does not return `metadata` or `effectAppliedAt`,
+`POST /v1/admin/payments/{id}/reject` accepts `PENDING` only, and
+`GET /v1/admin/overview` alerts (`failedDeliveries`, `reviewRequired`,
+`unmatchedPayments`, `staleUploads`) do not count these rows.
+
+**Manual procedure — requires controlled database access (read-only until step 6):**
+
+1. Find the rows:
+
+   ```sql
+   select id, reference, customer_id, subscription_id, amount_mga,
+          expected_amount_mga, payer_number, provider_tx_ref, confirmed_at,
+          metadata -> 'effectRefused' as refused
+     from payments
+    where status = 'CONFIRMED'
+      and effect_applied_at is null
+      and metadata ? 'effectRefused'
+    order by confirmed_at;
+   ```
+
+2. Inspect the payment and its subscription:
+
+   ```sql
+   select id, customer_id, plan_id, status, current_period_start,
+          current_period_end, cancel_at_period_end, last_payment_id
+     from subscriptions
+    where id = '<subscription_id>';
+   ```
+
+3. Reconcile against the Orange Money statement: match `provider_tx_ref`,
+   `payer_number`, `amount_mga` and `confirmed_at`. The amount to refund is the
+   confirmed `amount_mga`, not `expected_amount_mga`.
+
+4. Decide whether the customer already received the entitlement through another
+   payment. If `subscriptions.last_payment_id` is another confirmed payment for
+   the same period and target plan, the customer is served and this transfer is a
+   duplicate to refund. If the plan is still the previous one (or FREE), the
+   customer was not served: refund, then let them start a fresh checkout.
+
+5. Refund manually through Orange Money (see §5) and keep the Orange Money
+   transaction id, operator, date and statement line.
+
+6. Resolve the row without bypassing the safety checks: append the resolution to
+   the metadata (for example `effectRefused.resolvedAt`, `resolvedBy`,
+   `refundRef`, `resolution`) and leave `effect_applied_at` NULL. Only after
+   finance confirms the actual refund, set `status = 'REFUNDED'` and `updated_at`
+   so accounting reports exclude it, and never change `amount_mga` or
+   `expected_amount_mga`.
+
+**Never edit to "fix" a refused effect:** `payments.effect_applied_at`,
+`payments.metadata.effectRefused`, `payments.status` (to force an apply),
+`payments.amount_mga`, `payments.expected_amount_mga`,
+`subscriptions.last_payment_id`, `subscriptions.plan_id`,
+`subscriptions.status`, `subscriptions.current_period_end`,
+`subscriptions.cancel_at_period_end`. Clearing `effectRefused` re-enters the cron
+retry loop and can grant a plan the customer already has or is not entitled to.
+
+**Not implemented yet (future admin tooling):** an admin endpoint returning
+`metadata`/`effectAppliedAt`, a resolve/refund endpoint for subscription
+payments, an `effectRefused` alert/counter in `/v1/admin/overview`, and a refund
+record for payments without an order. The `refunds` table requires a non-null
+`order_id` (`refunds_order_key`), so a subscription refund cannot be recorded
+through `POST /v1/admin/orders/{id}/refund`; keep it in the finance ledger or
+notes until that tooling exists.
+
 ## 3. Order states
 
 | Status | Meaning | Action |
@@ -146,6 +229,9 @@ customer is done manually.
 - **Supplier-side refund**: when Shop2Topup reports `refunded` or `partial`, a
   `refunds` row is created automatically with status `PENDING`. Process it,
   then treat it as above.
+- **Subscription refund**: not recordable through this endpoint. `refunds.order_id`
+  is `NOT NULL`, and a refused subscription payment has no order. Follow the
+  manual procedure in §2.6 and keep the refund in the finance ledger.
 
 ## 6. Membership operations
 
