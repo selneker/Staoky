@@ -512,10 +512,51 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.staoky.fondeo.
       post: {
         tags: ['Customer'],
         summary: 'Subscribe to a plan (free plans activate immediately; paid plans return the Orange Money payment)',
+        description:
+          'A paid plan stages the purchase on the pending payment (target plan and recipient instructions frozen in metadata). An existing entitlement stays untouched until the payment is confirmed. An active paid period refuses any paid plan with 409 CONFLICT (no proration), and FREE cannot replace an active trial or paid plan.',
         security: bearer,
         requestBody: jsonBody({ type: 'object', required: ['planCode'], properties: { planCode: { type: 'string', enum: ['FREE', 'CLASSIC', 'PREMIUM'] } } }),
         responses: {
           '201': ok('Membership activated or payment requested', { type: 'object', properties: { plan: ref('Plan'), payment: { oneOf: [ref('Payment'), { type: 'null' }] }, instructions: { oneOf: [ref('PaymentInstructions'), { type: 'null' }] } } }),
+          '409': errorResponse('Plan change conflicts with the current membership'),
+        },
+      },
+    },
+    '/v1/me/membership/pending-payment': {
+      get: {
+        tags: ['Customer'],
+        summary: 'Read my live pending subscription payment and its frozen payment instructions',
+        description:
+          'Scoped to the authenticated customer; any customer identifier in the query/body is ignored. Answers `pendingPayment: null` when there is none. Response is `Cache-Control: private, no-store`.',
+        security: sessionAuth,
+        responses: {
+          '200': ok('Pending subscription payment or null', {
+            type: 'object',
+            properties: {
+              pendingPayment: {
+                oneOf: [
+                  {
+                    type: 'object',
+                    properties: {
+                      id: { type: 'string', format: 'uuid' },
+                      reference: { type: 'string' },
+                      status: { type: 'string', enum: ['PENDING'] },
+                      amountMga: { type: 'integer' },
+                      expiresAt: { type: 'string', format: 'date-time' },
+                      targetPlan: {
+                        type: 'object',
+                        properties: { code: { type: 'string' }, name: { type: 'string' }, priceMga: { type: 'integer' } },
+                      },
+                      instructions: ref('PaymentInstructions'),
+                    },
+                  },
+                  { type: 'null' },
+                ],
+              },
+            },
+          }),
+          '401': errorResponse('Authentication required'),
+          '429': errorResponse('Too many requests'),
         },
       },
     },
@@ -559,9 +600,9 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.staoky.fondeo.
     '/v1/checkout/start': {
       post: {
         tags: ['Checkout'],
-        summary: 'Ask for the email at checkout and send a sign-in code',
+        summary: 'Deprecated alias of /v1/auth/request: email a sign-in code',
         description:
-          'Called after the game, package and player ID are chosen. Answers 202 identically for a known and an unknown address; a first successful verification creates the account. No account exists yet and no cookie is set.',
+          'Only requests an email OTP for sign-in, with the same 202 answer for a known and an unknown address. No account, session or order is created; verify with `POST /v1/auth/verify` and order through `POST /v1/orders`.',
         requestBody: jsonBody({
           type: 'object',
           required: ['email'],
@@ -583,15 +624,14 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.staoky.fondeo.
     '/v1/checkout/complete': {
       post: {
         tags: ['Checkout'],
-        summary: 'Verify the email code, create the order and return the payment instructions',
+        summary: 'Authenticated order-creation alias (guest checkout is closed)',
         description:
-          'Verifies the emailed code (creating the account and setting the session cookie on the first success), checks the membership, then creates the order and its Orange Money payment. Without an active membership it answers 200 with status "membership_required" and creates no order; the session is still set so the customer can subscribe. Reading no cookie makes this endpoint safe from cross-site requests.',
+          'Requires an authenticated customer session (cookie or bearer); email/code are no longer accepted and no account or session is ever created here. If the membership is inactive it answers 200 `{ status: "membership_required", customer, membership }` with no order and no session cookie. Otherwise it behaves like `POST /v1/orders`: creates or reuses the order and returns the frozen Orange Money instructions. An idempotency key is bound to one purchase intent (product, player, edition and normalized requirements).',
+        security: sessionAuth,
         requestBody: jsonBody({
           type: 'object',
-          required: ['email', 'code', 'productId', 'playerId'],
+          required: ['productId', 'playerId'],
           properties: {
-            email: { type: 'string', format: 'email' },
-            code: { type: 'string', pattern: '^\\d{6}$' },
             productId: { type: 'string', format: 'uuid' },
             playerId: { type: 'string' },
             requirements: { type: 'object', additionalProperties: { type: 'string' } },
@@ -605,7 +645,7 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.staoky.fondeo.
             properties: {
               status: { type: 'string', enum: ['order_created', 'membership_required'] },
               customer: ref('Customer'),
-              session: ref('Session'),
+              membership: ref('Membership'),
               order: ref('Order'),
               payment: ref('Payment'),
               instructions: ref('PaymentInstructions'),
@@ -623,8 +663,9 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.staoky.fondeo.
               reused: { type: 'boolean' },
             },
           }),
-          '401': errorResponse('Invalid, expired or already used code'),
+          '401': errorResponse('Authentication required'),
           '403': errorResponse('Game not in the current selection'),
+          '409': errorResponse('Idempotency key reused for a different purchase intent'),
           '422': errorResponse('Player not found'),
           '502': errorResponse('Player verification unavailable'),
         },
@@ -850,7 +891,7 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.staoky.fondeo.
       { name: 'Public', description: 'Catalogue and payment details' },
       { name: 'Auth', description: 'Passwordless customer authentication (email OTP, magic link and Google OAuth)' },
       { name: 'Customer', description: 'Profile and membership' },
-      { name: 'Checkout', description: 'Email captured at checkout: create the account and the top-up order' },
+      { name: 'Checkout', description: 'Authenticated order-creation alias; guest checkout is closed (/start is an OTP alias only)' },
       { name: 'Orders', description: 'Player verification and top-up orders' },
       { name: 'Webhooks', description: 'Machine-to-machine callbacks' },
       { name: 'Admin', description: 'Private back-office (session cookie or bearer token)' },

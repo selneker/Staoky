@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { customers } from '../db/schema';
 import { AppError } from '../lib/errors';
 import { isMalagasyMobile, normalizeMsisdn } from '../lib/phone';
-import { paymentInstructions } from '../lib/payment-instructions';
+import { paymentInstructionsFor } from '../lib/payment-instructions';
 import { parseJson } from '../lib/validate';
 import { currentCustomer, rateLimit } from '../middleware/app';
 import { audit } from '../services/audit.service';
@@ -14,6 +14,7 @@ import {
   cancelMembership,
   checkout,
   getMembership,
+  getPendingSubscriptionPayment,
   setGameSelection,
   startTrial,
 } from '../services/subscriptions.service';
@@ -121,18 +122,48 @@ routes.post('/me/membership/checkout', rateLimit({ name: 'membership.checkout', 
           }
         : null,
       instructions: result.payment
-        ? paymentInstructions(ctx.config, {
+        ? paymentInstructionsFor(ctx.config, result.payment, {
             number: effective.orangeMoneyNumber,
             name: effective.orangeMoneyName,
-            amountMga: result.payment.expectedAmountMga,
-            reference: result.payment.reference,
-            expiresAt: result.payment.expiresAt,
           })
         : null,
     },
     result.created ? 201 : 200,
   );
 });
+
+routes.get(
+  '/me/membership/pending-payment',
+  rateLimit({ name: 'membership.pending_payment', limit: 60, windowSeconds: 300 }),
+  async (c) => {
+    const ctx = { db: c.get('db'), config: c.get('config') };
+    const customer = currentCustomer(c);
+    c.header('Cache-Control', 'private, no-store');
+    const pending = await getPendingSubscriptionPayment(ctx, customer.id);
+    if (!pending) return c.json({ pendingPayment: null });
+
+    const effective = await loadEffectiveConfig(ctx.db, {
+      fxUsdMga: ctx.config.fxUsdMga,
+      topupMarginMga: ctx.config.topupMarginMga,
+      orangeMoneyNumber: ctx.config.orangeMoney.number,
+      orangeMoneyName: ctx.config.orangeMoney.name,
+    });
+    return c.json({
+      pendingPayment: {
+        id: pending.payment.id,
+        reference: pending.payment.reference,
+        status: pending.payment.status,
+        amountMga: pending.payment.expectedAmountMga,
+        expiresAt: pending.payment.expiresAt,
+        targetPlan: pending.targetPlan,
+        instructions: paymentInstructionsFor(ctx.config, pending.payment, {
+          number: effective.orangeMoneyNumber,
+          name: effective.orangeMoneyName,
+        }),
+      },
+    });
+  },
+);
 
 routes.put('/me/membership/selection', rateLimit({ name: 'membership.selection', limit: 10, windowSeconds: 600 }), async (c) => {
   const customer = currentCustomer(c);

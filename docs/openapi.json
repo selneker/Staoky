@@ -29,7 +29,7 @@
     },
     {
       "name": "Checkout",
-      "description": "Email captured at checkout: create the account and the top-up order"
+      "description": "Authenticated order-creation alias; guest checkout is closed (/start is an OTP alias only)"
     },
     {
       "name": "Orders",
@@ -1608,6 +1608,7 @@
           "Customer"
         ],
         "summary": "Subscribe to a plan (free plans activate immediately; paid plans return the Orange Money payment)",
+        "description": "A paid plan stages the purchase on the pending payment (target plan and recipient instructions frozen in metadata). An existing entitlement stays untouched until the payment is confirmed. An active paid period refuses any paid plan with 409 CONFLICT (no proration), and FREE cannot replace an active trial or paid plan.",
         "security": [
           {
             "bearerAuth": []
@@ -1668,6 +1669,116 @@
                       ]
                     }
                   }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Plan change conflicts with the current membership",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/membership/pending-payment": {
+      "get": {
+        "tags": [
+          "Customer"
+        ],
+        "summary": "Read my live pending subscription payment and its frozen payment instructions",
+        "description": "Scoped to the authenticated customer; any customer identifier in the query/body is ignored. Answers `pendingPayment: null` when there is none. Response is `Cache-Control: private, no-store`.",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pending subscription payment or null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "pendingPayment": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "reference": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "PENDING"
+                              ]
+                            },
+                            "amountMga": {
+                              "type": "integer"
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "targetPlan": {
+                              "type": "object",
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "priceMga": {
+                                  "type": "integer"
+                                }
+                              }
+                            },
+                            "instructions": {
+                              "$ref": "#/components/schemas/PaymentInstructions"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -1840,8 +1951,8 @@
         "tags": [
           "Checkout"
         ],
-        "summary": "Ask for the email at checkout and send a sign-in code",
-        "description": "Called after the game, package and player ID are chosen. Answers 202 identically for a known and an unknown address; a first successful verification creates the account. No account exists yet and no cookie is set.",
+        "summary": "Deprecated alias of /v1/auth/request: email a sign-in code",
+        "description": "Only requests an email OTP for sign-in, with the same 202 answer for a known and an unknown address. No account, session or order is created; verify with `POST /v1/auth/verify` and order through `POST /v1/orders`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1904,8 +2015,16 @@
         "tags": [
           "Checkout"
         ],
-        "summary": "Verify the email code, create the order and return the payment instructions",
-        "description": "Verifies the emailed code (creating the account and setting the session cookie on the first success), checks the membership, then creates the order and its Orange Money payment. Without an active membership it answers 200 with status \"membership_required\" and creates no order; the session is still set so the customer can subscribe. Reading no cookie makes this endpoint safe from cross-site requests.",
+        "summary": "Authenticated order-creation alias (guest checkout is closed)",
+        "description": "Requires an authenticated customer session (cookie or bearer); email/code are no longer accepted and no account or session is ever created here. If the membership is inactive it answers 200 `{ status: \"membership_required\", customer, membership }` with no order and no session cookie. Otherwise it behaves like `POST /v1/orders`: creates or reuses the order and returns the frozen Orange Money instructions. An idempotency key is bound to one purchase intent (product, player, edition and normalized requirements).",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1913,20 +2032,10 @@
               "schema": {
                 "type": "object",
                 "required": [
-                  "email",
-                  "code",
                   "productId",
                   "playerId"
                 ],
                 "properties": {
-                  "email": {
-                    "type": "string",
-                    "format": "email"
-                  },
-                  "code": {
-                    "type": "string",
-                    "pattern": "^\\d{6}$"
-                  },
                   "productId": {
                     "type": "string",
                     "format": "uuid"
@@ -1973,8 +2082,8 @@
                     "customer": {
                       "$ref": "#/components/schemas/Customer"
                     },
-                    "session": {
-                      "$ref": "#/components/schemas/Session"
+                    "membership": {
+                      "$ref": "#/components/schemas/Membership"
                     },
                     "order": {
                       "$ref": "#/components/schemas/Order"
@@ -2025,7 +2134,7 @@
             }
           },
           "401": {
-            "description": "Invalid, expired or already used code",
+            "description": "Authentication required",
             "content": {
               "application/json": {
                 "schema": {
@@ -2036,6 +2145,16 @@
           },
           "403": {
             "description": "Game not in the current selection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Idempotency key reused for a different purchase intent",
             "content": {
               "application/json": {
                 "schema": {

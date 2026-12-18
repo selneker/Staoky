@@ -104,13 +104,29 @@ no reset flow to attack.
   wildcard middleware inside a sub-app — mounting a `use('*')` sub-app on `/`
   made Hono apply it to later routes; this was found by the integration tests
   and fixed.
-- `POST /v1/player/verify` is public by design: the checkout journey checks the
-  player ID before the email is known. It is rate-limited per IP and, for an
-  anonymous call, writes no `player_checks` row, so it stores no visitor data.
-  `POST /v1/checkout/complete` reads no cookie (the emailed code is the proof),
-  so a cross-site request cannot drive it even when the browser holds a session.
+- `POST /v1/player/verify` is public by design: browsing and the checkout
+  journey check the player ID before sign-in. It is rate-limited per IP and,
+  for an anonymous call, writes no `player_checks` row, so it stores no visitor
+  data.
+- Guest checkout is closed. `POST /v1/checkout/start` is only an alias of
+  `POST /v1/auth/request`: it emails an OTP and creates no account, session or
+  order. `POST /v1/checkout/complete` requires a customer session (cookie or
+  bearer, with the same CSRF origin check as other cookie writes), ignores
+  legacy `email`/`code` fields, accepts only the authenticated order payload,
+  and bootstraps no account or session. Without an active membership it answers
+  `200 {status:"membership_required"}` and writes no order.
+- Every membership operation (`/v1/me*`, including checkout, trial, selection,
+  cancel and `GET /v1/me/membership/pending-payment`) requires a customer
+  session. The pending-payment endpoint derives the customer from the session
+  only, ignores any customer identifier supplied in the query, and returns
+  `Cache-Control: private, no-store`. Free activation also requires a session.
 - Every order/payment read is scoped by `customer_id` from the session, never by
   an id in the body.
+- Payment target metadata (`targetPlanId`, `targetPlanCode`, `mode`) and the
+  recipient instruction snapshot are written server-side on the payment and
+  never accepted from client input. Admin/SMS confirmations refuse an amount
+  below the expected amount; subscription activation fails closed on malformed
+  target metadata.
 - Cookie-authenticated writes require an allowed `Origin`/`Referer`; a request
   with no origin is refused, so a third-party page cannot drive the API with a
   victim's cookie. Bearer clients (no cookie) are exempt by construction.
@@ -147,8 +163,13 @@ This is the highest-risk area, so it is enforced in depth:
 | Two delivery submissions | `orders.status` CAS + persisted `supplier_reference` reused as `order_id` |
 | Unknown supplier outcome resubmitted | `UNCERTAIN`/`SUBMITTED` + reconcile before retry; `DUPLICATE_ORDER` adopted |
 | Same SMS processed twice | unique `(provider, external_id)` |
-| Duplicate order from a retrying client | optional `idempotencyKey` stored on the order |
+| Duplicate order from a retrying client | optional `idempotencyKey` stored on the order; a different product, player ID, edition or normalized requirements is refused (`IDEMPOTENCY_MISMATCH`) |
+| Pending subscription plan change activated prematurely or twice | target plan/mode frozen in `payments.metadata`; activation reads it and uses CAS on `subscriptions.last_payment_id` |
+| Pending plan-change payment confirmed after rejection/cancellation | rejection/cancellation transitions the payment out of `PENDING`; confirmation CAS on `PENDING` rejects it |
+| Manual/admin confirmation underpayment | expected amount checked before confirmation (`CONFLICT`) |
+| Recovery shows changed recipient details | recipient snapshot frozen in `payments.metadata` at issue time; legacy fallback only when no snapshot |
 | Multiple pending payments | partial unique index (one `PENDING` per order/subscription) |
+| Malformed staged plan metadata | fails closed (`INVALID_TARGET_PLAN`); effect stays unapplied with `metadata.effectRefused` for manual review, excluded from cron retry |
 | Trial abuse | CAS on `customers.trial_used_at` |
 | OTP or magic link replayed | `consumed_at` CAS; a new challenge closes the previous one |
 | Session replay after logout | `sessions.revoked_at` checked on every request |
@@ -157,9 +178,10 @@ This is the highest-risk area, so it is enforced in depth:
 
 - In-memory fixed-window limiter per Worker isolate (`src/lib/rate-limit.ts`):
   auth request 10/10 min, verify 20/10 min, rotation 30/10 min, admin request
-  5/15 min, checkout start 10/10 min, checkout complete 20/10 min, player
-  verification 30/5 min, SMS webhook 120/min, order creation 20/10 min, admin
-  600/min. OTP attempts per challenge are capped in the database (5).
+  5/15 min, checkout start 10/10 min, checkout complete 20/10 min, membership
+  checkout 10/10 min, membership pending payment 60/5 min, player verification
+  30/5 min, SMS webhook 120/min, order creation 20/10 min, admin 600/min. OTP
+  attempts per challenge are capped in the database (5).
 - This is a convenience layer only; isolate memory is not shared and resets on
   deploy. **Cloudflare WAF rate-limiting rules are the real control** (see
   `docs/DEPLOYMENT.md` §5), plus Bot Fight Mode. The exact rules are spelled out

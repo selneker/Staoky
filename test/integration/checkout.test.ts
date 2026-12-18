@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { customers, orders, playerChecks, subscriptions } from '../../src/db/schema';
+import { customers, gameProducts, orders, payments, playerChecks, sessions } from '../../src/db/schema';
 import { resetRateLimits } from '../../src/lib/rate-limit';
 import { clearMailbox } from '../../src/services/mail.service';
-import { api, lastOtpCode, responseCookie } from '../helpers/api';
+import { api, lastOtpCode, registerCustomer, startPremiumTrial } from '../helpers/api';
 import { resetDatabase, seedFixtures, testConfig, testDb, type Fixtures } from '../helpers/db';
 
 const db = testDb();
@@ -18,28 +18,6 @@ beforeEach(async () => {
 });
 
 const product = () => fixtures.freeFireProductId;
-
-async function startCheckout(email: string): Promise<string> {
-  const started = await api<{ status: string }>('/v1/checkout/start', { body: { email } });
-  expect(started.status).toBe(202);
-  expect(started.body.status).toBe('accepted');
-  return lastOtpCode(email);
-}
-
-function complete(email: string, code: string, extra: Record<string, unknown> = {}) {
-  return api<{
-    status: string;
-    customer: { id: string; email: string };
-    session: { expiresAt: string };
-    membership?: { active: boolean; status: string | null };
-    order?: { id: string; status: string; totalMga: number };
-    payment?: { reference: string; amountMga: number };
-    instructions?: { number: string | null; steps: string[] };
-    reused?: boolean;
-  }>('/v1/checkout/complete', {
-    body: { email, code, productId: product(), playerId: '123456789', ...extra },
-  });
-}
 
 describe('anonymous browsing and player verification', () => {
   it('verifies a player ID without any session and stores no customer PII for it', async () => {
@@ -59,98 +37,221 @@ describe('anonymous browsing and player verification', () => {
   });
 });
 
-describe('email-at-checkout', () => {
-  it('refuses a wrong code and creates nothing', async () => {
+describe('checkout start is an OTP alias only', () => {
+  it('sends a sign-in code and creates no account, session or order', async () => {
+    const email = 'otp-only@example.test';
+    const started = await api<{ status: string; method: string }>('/v1/checkout/start', {
+      body: { email },
+    });
+    expect(started.status).toBe(202);
+    expect(started.body.status).toBe('accepted');
+    expect(started.body.method).toBe('OTP');
+
+    expect(await db.select().from(customers)).toHaveLength(0);
+    expect(await db.select().from(sessions)).toHaveLength(0);
+    expect(await db.select().from(orders)).toHaveLength(0);
+    expect(started.headers.get('set-cookie')).toBeNull();
+
+    // The normal auth OTP flow still creates the account and session.
+    const code = lastOtpCode(email);
+    const verified = await api<{ customer: { id: string; email: string } }>('/v1/auth/verify', {
+      body: { email, code },
+    });
+    expect(verified.status).toBe(200);
+    expect(verified.body.customer.email).toBe(email);
+    expect(verified.headers.get('set-cookie')).toContain('HttpOnly');
+    expect(await db.select().from(customers).where(eq(customers.email, email))).toHaveLength(1);
+    expect(await db.select().from(sessions)).toHaveLength(1);
+  });
+
+  it('still refuses a wrong code without creating an account', async () => {
     const email = 'wrong-code@example.test';
-    const code = await startCheckout(email);
+    await api('/v1/checkout/start', { body: { email } });
+    const code = lastOtpCode(email);
     const wrong = code === '000000' ? '111111' : '000000';
 
-    const completed = await complete(email, wrong);
-    expect(completed.status).toBe(401);
+    const failed = await api('/v1/auth/verify', { body: { email, code: wrong } });
+    expect(failed.status).toBe(401);
     expect(await db.select().from(customers).where(eq(customers.email, email))).toHaveLength(0);
+    expect(await db.select().from(sessions)).toHaveLength(0);
+  });
+});
+
+describe('checkout complete requires an authenticated customer', () => {
+  it('refuses an anonymous guest request and writes nothing', async () => {
+    const email = 'guest@example.test';
+    await api('/v1/checkout/start', { body: { email } });
+    const code = lastOtpCode(email);
+
+    const completed = await api<{ error: { code: string } }>('/v1/checkout/complete', {
+      body: { email, code, productId: product(), playerId: '123456789' },
+    });
+    expect(completed.status).toBe(401);
+    expect(completed.body.error.code).toBe('UNAUTHENTICATED');
+
+    expect(await db.select().from(customers)).toHaveLength(0);
+    expect(await db.select().from(sessions)).toHaveLength(0);
     expect(await db.select().from(orders)).toHaveLength(0);
+    expect(await db.select().from(payments)).toHaveLength(0);
   });
 
-  it('creates the account and a session on first verification, but asks for a membership first', async () => {
-    const email = 'new-shopper@example.test';
-    const code = await startCheckout(email);
+  it('returns membership_required to a signed-in customer with no active plan', async () => {
+    const session = await registerCustomer();
+    const sessionsBefore = (await db.select().from(sessions)).length;
 
-    const completed = await complete(email, code);
+    const completed = await api<{
+      status: string;
+      customer: { id: string };
+      membership: { active: boolean; status: string | null };
+      order?: unknown;
+      reused?: boolean;
+    }>('/v1/checkout/complete', {
+      token: session.token,
+      // Legacy email/code fields are ignored: identity comes from the session.
+      body: { email: session.email, code: '000000', productId: product(), playerId: '123456789' },
+    });
     expect(completed.status).toBe(200);
     expect(completed.body.status).toBe('membership_required');
-    expect(completed.body.customer.email).toBe(email);
-    expect(completed.body.membership?.active).toBe(false);
+    expect(completed.body.customer.id).toBe(session.customerId);
+    expect(completed.body.membership).toEqual({ active: false, status: null });
     expect(completed.body.order).toBeUndefined();
-
-    // The session is set even though no order was created, so the customer can
-    // subscribe without a second sign-in.
-    const token = responseCookie(completed.headers, config.auth.customerCookieName);
-    const me = await api<{ customer: { email: string }; membership: { active: boolean } }>('/v1/me', { token });
-    expect(me.status).toBe(200);
-    expect(me.body.customer.email).toBe(email);
-    expect(me.body.membership.active).toBe(false);
-
-    // The code is single use.
-    expect((await complete(email, code)).status).toBe(401);
+    expect(completed.headers.get('set-cookie')).toBeNull();
     expect(await db.select().from(orders)).toHaveLength(0);
+    expect(await db.select().from(sessions)).toHaveLength(sessionsBefore);
   });
 
-  it('places the order and returns Orange Money instructions once the membership is active', async () => {
-    const email = 'member-shopper@example.test';
-    const first = await complete(email, await startCheckout(email));
-    expect(first.status).toBe(200);
-    const customerId = first.body.customer.id;
+  it('creates an order for an active member, is idempotent, and rejects a changed payload', async () => {
+    const session = await registerCustomer();
+    await startPremiumTrial(session.token);
+    const sessionsBefore = (await db.select().from(sessions)).length;
 
-    const now = new Date();
-    await db.insert(subscriptions).values({
-      customerId,
-      planId: fixtures.planPremiumId,
-      status: 'ACTIVE',
-      currentPeriodStart: new Date(now.getTime() - 86_400_000),
-      currentPeriodEnd: new Date(now.getTime() + 29 * 86_400_000),
-      selectionPeriodStart: new Date(now.getTime() - 86_400_000),
+    const created = await api<{
+      status: string;
+      customer: { id: string };
+      order: { id: string; status: string; totalMga: number };
+      payment: { reference: string; amountMga: number };
+      instructions: { number: string | null; steps: string[] };
+      reused: boolean;
+    }>('/v1/checkout/complete', {
+      token: session.token,
+      body: {
+        productId: product(),
+        playerId: '123456789',
+        idempotencyKey: 'checkout-auth-1',
+      },
     });
+    expect(created.status).toBe(201);
+    expect(created.body.status).toBe('order_created');
+    expect(created.body.reused).toBe(false);
+    expect(created.body.order.status).toBe('AWAITING_PAYMENT');
+    expect(created.body.payment.reference).toMatch(/^ST-/);
+    expect(created.body.instructions.steps.length).toBeGreaterThan(2);
+    expect(created.headers.get('set-cookie')).toBeNull();
+    expect(await db.select().from(sessions)).toHaveLength(sessionsBefore);
 
-    const completed = await complete(email, await startCheckout(email), { idempotencyKey: 'checkout-guest-1' });
-    expect(completed.status).toBe(201);
-    expect(completed.body.status).toBe('order_created');
-    expect(completed.body.order?.status).toBe('AWAITING_PAYMENT');
-    expect(completed.body.payment?.reference).toMatch(/^ST-/);
-    expect(completed.body.instructions?.steps.length).toBeGreaterThan(2);
+    // The immutable instruction snapshot is stored on the payment.
+    const [payment] = await db
+      .select()
+      .from(payments)
+      .where(eq(payments.reference, created.body.payment.reference));
+    expect((payment?.metadata as { instructions?: { number?: string } } | null)?.instructions?.number).toBe(
+      config.orangeMoney.number,
+    );
 
-    // The signed customer can follow the order with the cookie set at checkout.
-    const token = responseCookie(completed.headers, config.auth.customerCookieName);
-    const detail = await api<{ order: { id: string; status: string } }>(`/v1/orders/${completed.body.order!.id}`, {
-      token,
+    const again = await api<{
+      status: string;
+      order: { id: string };
+      reused: boolean;
+    }>('/v1/checkout/complete', {
+      token: session.token,
+      body: {
+        productId: product(),
+        playerId: '123456789',
+        idempotencyKey: 'checkout-auth-1',
+      },
     });
+    expect(again.status).toBe(200);
+    expect(again.body.reused).toBe(true);
+    expect(again.body.order.id).toBe(created.body.order.id);
+    expect(await db.select().from(orders)).toHaveLength(1);
+
+    const mismatch = await api<{ error: { code: string } }>('/v1/checkout/complete', {
+      token: session.token,
+      body: {
+        productId: product(),
+        playerId: '987654321',
+        idempotencyKey: 'checkout-auth-1',
+      },
+    });
+    expect(mismatch.status).toBe(409);
+    expect(mismatch.body.error.code).toBe('IDEMPOTENCY_MISMATCH');
+    expect(await db.select().from(orders)).toHaveLength(1);
+
+    const detail = await api<{ order: { id: string }; payment: { status: string } }>(
+      `/v1/orders/${created.body.order.id}`,
+      { token: session.token },
+    );
     expect(detail.status).toBe(200);
-    expect(detail.body.order.status).toBe('AWAITING_PAYMENT');
-
-    // A customer who verified through checkout is cached like any other.
-    expect(await db.select().from(playerChecks).where(eq(playerChecks.customerId, customerId))).toHaveLength(1);
+    expect(detail.body.order.id).toBe(created.body.order.id);
+    expect(detail.body.payment.status).toBe('PENDING');
   });
 
-  it('is idempotent when the same checkout key is retried', async () => {
-    const email = 'retry-shopper@example.test';
-    const first = await complete(email, await startCheckout(email));
-    const customerId = first.body.customer.id;
-    const now = new Date();
-    await db.insert(subscriptions).values({
-      customerId,
-      planId: fixtures.planPremiumId,
-      status: 'ACTIVE',
-      currentPeriodStart: new Date(now.getTime() - 86_400_000),
-      currentPeriodEnd: new Date(now.getTime() + 29 * 86_400_000),
-      selectionPeriodStart: new Date(now.getTime() - 86_400_000),
+  it('binds an order idempotency key to the product, player, edition and normalized requirements', async () => {
+    const session = await registerCustomer();
+    await startPremiumTrial(session.token);
+    await db
+      .update(gameProducts)
+      .set({ requirements: [{ fieldName: 'server', dataType: 'text', required: false }] })
+      .where(eq(gameProducts.id, product()));
+    const allProducts = await db.select({ id: gameProducts.id }).from(gameProducts);
+    const otherProduct = allProducts.find((item) => item.id !== product())!;
+
+    const created = await api<{ order: { id: string } }>('/v1/orders', {
+      token: session.token,
+      body: {
+        productId: product(),
+        playerId: '123456789',
+        requirements: { server: '  EU  ' },
+        idempotencyKey: 'intent-key-1',
+      },
     });
+    expect(created.status).toBe(201);
 
-    const one = await complete(email, await startCheckout(email), { idempotencyKey: 'retry-same-key' });
-    expect(one.status).toBe(201);
-    const two = await complete(email, await startCheckout(email), { idempotencyKey: 'retry-same-key' });
-    expect(two.status).toBe(200);
-    expect(two.body.reused).toBe(true);
-    expect(two.body.order?.id).toBe(one.body.order?.id);
+    const variants: Array<Record<string, unknown>> = [
+      { productId: otherProduct.id },
+      { playerId: '987654321' },
+      { gameId: crypto.randomUUID() },
+      { requirements: { server: 'US' } },
+      { requirements: {} },
+    ];
+    for (const variant of variants) {
+      const mismatch = await api<{ error: { code: string } }>('/v1/orders', {
+        token: session.token,
+        body: {
+          productId: product(),
+          playerId: '123456789',
+          requirements: { server: 'EU' },
+          idempotencyKey: 'intent-key-1',
+          ...variant,
+        },
+      });
+      expect(mismatch.status).toBe(409);
+      expect(mismatch.body.error.code).toBe('IDEMPOTENCY_MISMATCH');
+    }
 
-    expect(await db.select().from(orders).where(eq(orders.customerId, customerId))).toHaveLength(1);
+    // Same intent with trimmed requirements is still the same order.
+    const same = await api<{ reused: boolean; order: { id: string } }>('/v1/orders', {
+      token: session.token,
+      body: {
+        productId: product(),
+        playerId: ' 123456789 ',
+        requirements: { server: 'EU' },
+        idempotencyKey: 'intent-key-1',
+      },
+    });
+    expect(same.status).toBe(200);
+    expect(same.body.reused).toBe(true);
+    expect(same.body.order.id).toBe(created.body.order.id);
+    expect(await db.select().from(orders)).toHaveLength(1);
   });
 });

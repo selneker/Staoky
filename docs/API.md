@@ -33,6 +33,7 @@ ISO 8601 UTC strings.
 | 403 | `FORBIDDEN` / `GAME_NOT_ALLOWED` | Disabled account, foreign origin, or game outside the selection |
 | 404 | `NOT_FOUND` | Resource does not exist (or is not yours) |
 | 409 | `CONFLICT` | State prevents the action (already paid, selection used…) |
+| 409 | `IDEMPOTENCY_MISMATCH` | An idempotency key was reused for a different purchase intent |
 | 422 | `PLAYER_NOT_FOUND` | Supplier rejected the player ID |
 | 429 | `RATE_LIMITED` | Slow down; `Retry-After` header |
 | 502 | `UPSTREAM_ERROR` | Supplier unavailable; safe to retry later |
@@ -71,37 +72,72 @@ The customer transfers the exact amount with the reference, the backend
 confirms and delivers on its own. Poll `GET /v1/orders/{id}` for status and
 timeline.
 
-### Checkout journey (email requested at checkout only)
+### Authenticated checkout (guest checkout closed)
 
-Browsing, choosing a game and a package, and verifying the player ID all work
-signed out. The email is asked for only when the customer confirms the order:
+Browsing, choosing a game and a package, and verifying the player ID remain
+available signed out. Ordering and every membership (including FREE) require a
+customer session:
 
 ```http
-GET  /v1/games
-GET  /v1/games/{code}                       # packages and requirement fields
-
-POST /v1/player/verify                      # no session needed
-{ "productId": "<uuid>", "playerId": "123456789" }
-→ 200 { player: { playerName, region, cached } }
-
-POST /v1/checkout/start                     # the email is captured here
-{ "email": "a@b.mg" }
+POST /v1/auth/request                      # also what /v1/checkout/start aliases
+{ "email": "a@b.mg", "method": "OTP" }
 → 202 { status: "accepted", method: "OTP", expiresAt }
 
-POST /v1/checkout/complete
-{ "email": "a@b.mg", "code": "123456",
-  "productId": "<uuid>", "playerId": "123456789",
-  "idempotencyKey": "<uuid>" }
-→ 201 { status: "order_created", customer, order, payment, instructions }
+POST /v1/auth/verify
+{ "email": "a@b.mg", "code": "123456" }
+→ 200 { customer, session }
    Set-Cookie: staoky_session=…; HttpOnly; Secure; SameSite=Lax
+
+GET  /v1/me/membership
+POST /v1/me/membership/checkout { "planCode": "FREE" | "CLASSIC" | "PREMIUM" }
+→ 201/200 { plan, payment | null, instructions | null }
+
+GET  /v1/me/membership/pending-payment
+→ 200 { pendingPayment: { id, reference, status, amountMga, expiresAt, targetPlan, instructions } | null }
+   Cache-Control: private, no-store
+
+POST /v1/orders
+{ "productId": "<uuid>", "playerId": "123456789",
+  "requirements": {}, "gameId": "<uuid when regional>", "idempotencyKey": "<8-128 chars>" }
 ```
 
-A first successful verification creates the account and the session, so there is
-no separate sign-up step. If the customer has no active membership the answer is
-`200 { status: "membership_required", customer, session, membership }` and no
-order is created; the session cookie is still set, so the customer can run
-`POST /v1/me/membership/checkout` without signing in again. The code is
-single-use, and a new `/v1/checkout/start` replaces the previous one.
+Legacy endpoint compatibility:
+
+- `POST /v1/checkout/start` is only an alias of `POST /v1/auth/request`: it
+  emails a sign-in code and creates no account, session, payment or order.
+- `POST /v1/checkout/complete` now requires a customer session (cookie or
+  bearer) and accepts `productId`, `playerId`, `requirements?`,
+  `idempotencyKey?`, `gameId?` — never `email`/`code`. With no active
+  membership it answers `200 { status: "membership_required", customer,
+  membership }` and writes no order or session. Otherwise it creates/reuses the
+  order like `POST /v1/orders`.
+
+Membership checkout rules:
+
+- Paid checkout stages a `PENDING` subscription payment whose metadata freezes
+  the target plan (`targetPlanId`, `targetPlanCode`), the mode
+  (`NEW`/`CHANGE`/`RENEW`) and the recipient instructions. The existing
+  entitlement stays active untouched until the payment is confirmed; rejection,
+  expiry or a plan switch never removes it. Only an empty `PENDING_PAYMENT`
+  shell is closed.
+- An active paid period refuses every paid plan with `409 CONFLICT` (no
+  proration or early upgrade); FREE cannot replace an active trial or paid plan
+  (`409 CONFLICT`). Cancellation rejects pending plan-change payments
+  (`MEMBERSHIP_CANCELED`) so they can never activate later.
+- `GET /v1/me/membership/pending-payment` is session-scoped (any customer id
+  parameter is ignored), returns only the caller's own live pending
+  subscription payment or `null`, and carries `Cache-Control: private,
+  no-store`.
+- Payment amount, reference and recipient instructions are immutable once
+  issued. Recovery through `GET /v1/me/membership/pending-payment` or
+  `GET /v1/orders/{id}` returns the frozen snapshot even after the Orange Money
+  settings change; current config is only a fallback for legacy payments with
+  no snapshot in metadata.
+- An order idempotency key belongs to one purchase intent: reusing it with a
+  different product, player ID, edition (`gameId`) or normalized requirements
+  returns `409 IDEMPOTENCY_MISMATCH` instead of the earlier order. Exact
+  original-request binding for arbitrary fields would need a stored request
+  hash migration (not part of Phase 0).
 
 Authentication: the browser sends the `HttpOnly` cookie automatically (use
 `credentials: "include"`). Non-browser clients may send the same session value
@@ -151,9 +187,10 @@ one.
 | `GET /v1/auth/google/start|callback` | state cookie | Google OAuth 2.0 authorization-code flow (optional) |
 | `GET /v1/auth/session`, `POST /v1/auth/session/rotate|logout` | cookie/bearer | Session state, rotation, revocation |
 | `POST /v1/auth/admin/request|verify|magic-link/verify` | none | Administrator sign-in (owner address only) |
-| `/v1/me*` | customer | Profile, membership, trial, checkout, selection, cancel |
+| `/v1/me*` | customer | Profile, membership, trial, checkout, pending payment, selection, cancel |
 | `POST /v1/player/verify` | none | Supplier player-ID check (cached; recorded when a session is present) |
-| `POST /v1/checkout/start`, `/v1/checkout/complete` | none | Email at checkout: send the code, then create the account, session and order |
+| `POST /v1/checkout/start` | none | Deprecated alias of `/v1/auth/request`: email an OTP only |
+| `POST /v1/checkout/complete` | customer | Authenticated order-creation alias; guest checkout is closed |
 | `/v1/orders*` | customer | Create, list, detail, cancel |
 | `POST /v1/webhooks/macrodroid` | shared secret | Orange Money / MVola SMS |
 | `POST /v1/webhooks/shop2topup` | HMAC signature | Supplier status events |
@@ -197,8 +234,13 @@ one.
 
 ## Idempotency
 
-- `POST /v1/orders` accepts an optional `idempotencyKey`; repeating it returns
-  the same order with `reused: true` and HTTP 200.
+- `POST /v1/orders` and `/v1/checkout/complete` accept an optional
+  `idempotencyKey` (8–128 chars). Repeating it with the same purchase intent
+  returns the same order with `reused: true` and HTTP 200; reusing it with a
+  different product, player ID, edition or normalized requirements returns
+  `409 IDEMPOTENCY_MISMATCH`.
 - Webhooks return 200 for duplicates by design.
 - Admin actions that change state are guarded by compare-and-set; repeating a
   confirm/retry is safe.
+- A pending subscription payment is reused only for the same target plan; a
+  plan switch rejects the old payment (`PLAN_CHANGED`) and issues a new one.

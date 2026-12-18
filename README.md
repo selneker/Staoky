@@ -55,11 +55,16 @@ API clients that cannot store cookies may send the same session token as
 `Authorization: Bearer <token>`. Writes authenticated by the cookie must come
 from an allowed `Origin` (CSRF defence); see `docs/SECURITY.md`.
 
-Checkout asks for the email only after the game, package and player ID are
-chosen: `POST /v1/checkout/start` sends the code and
-`POST /v1/checkout/complete` verifies it, creates the account/session and the
-order in one call. Browsing the catalogue and `POST /v1/player/verify` need no
-account; a first verification creates the customer.
+Checkout is auth-first: browsing, choosing a game and package, and
+`POST /v1/player/verify` need no account, but every membership (including
+`FREE`) and every order require a signed-in customer session. Sign in with
+`POST /v1/auth/request` + `POST /v1/auth/verify` first, then order through
+`POST /v1/orders`. The legacy guest flow is closed: `POST /v1/checkout/start`
+is only an OTP-emailing alias of `/v1/auth/request` (it creates no account,
+session or order), and `POST /v1/checkout/complete` requires a customer session
+and creates no account or session (it is an authenticated alias of
+`/v1/orders`). A first successful `/v1/auth/verify` creates the customer
+account.
 
 ## Quick start
 
