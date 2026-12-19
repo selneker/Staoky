@@ -41,6 +41,17 @@ describe('Brandfetch logo proxy', () => {
     expect((await call('not-a-game')).status).toBe(404);
   });
 
+  it('redirects to the Logo API when a client ID is configured', async () => {
+    vi.stubEnv('BRANDFETCH_CLIENT_ID', 'public-client');
+    const mock = vi.fn();
+    vi.stubGlobal('fetch', mock);
+
+    const response = await call('roblox');
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe('https://cdn.brandfetch.io/domain/roblox.com?c=public-client');
+    expect(mock).not.toHaveBeenCalled();
+  });
+
   it('does not call Brandfetch without the Cloudflare key', async () => {
     vi.stubEnv('BRANDFETCH_API_KEY', '');
     const mock = vi.fn();

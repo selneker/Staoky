@@ -119,10 +119,11 @@ a 1045 px column (`.mb-wrap`). Vertical rhythm 160 px, 80 px below 768 px.
   or three stay on 24 px marks below 768 px. The set turns every three seconds
   (a 70 ms stagger, a 600 ms fade with a 20 px rise and a 4 px blur); it starts
   after 500 ms in view and stays still under `prefers-reduced-motion`. The
-  marks are the games' real logos, served by `/api/brand-logo/[slug]`:
-  Brandfetch's Brand API is called from the Worker with `BRANDFETCH_API_KEY`,
-  the bytes are cached per isolate, and the strip greys them with a CSS filter.
-  If Brandfetch has no logo the game name is shown instead.
+  marks are the games' real logos, served by `/api/brand-logo/[slug]`: the
+  public `BRANDFETCH_CLIENT_ID` hotlinks Brandfetch's Logo API, while
+  `BRANDFETCH_API_KEY` is the server fallback through the Brand API, cached per
+  isolate. The strip greys both with a CSS filter. If neither credential is
+  configured, or Brandfetch has no logo, the game name is shown instead.
 - **Title**: 44/48 px, weight 625, −0.4 px (32/36 px, no tracking, below
   768 px); the closing call is 60/60 px. Centre or left as on Mobbin, with no
   tag or description under it.
