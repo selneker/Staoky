@@ -49,23 +49,37 @@ async function download(domain: string, key: string): Promise<Asset | null> {
     headers: { authorization: `Bearer ${key}`, accept: 'application/json' },
     cache: 'no-store',
   });
-  if (!brand.ok) return null;
+  if (!brand.ok) {
+    console.warn('[brandfetch] brand', domain, brand.status, brand.headers.get('x-bf-error') ?? '');
+  } else {
+    const data = (await brand.json()) as BrandResponse;
+    const logos = data.logos ?? [];
+    const logo = logos.find((entry) => entry.type === 'logo' && entry.theme === 'light') ?? logos.find((entry) => entry.type === 'logo');
+    const format = logo?.formats?.find((entry) => entry.format === 'svg') ?? logo?.formats?.[0];
+    const src = brandUrl(format?.src ?? data.logo ?? '');
+    if (src) {
+      const image = await fetch(src, { cache: 'no-store' });
+      const type = image.headers.get('content-type') ?? '';
+      if (image.ok && type.startsWith('image/')) return { body: await image.arrayBuffer(), type };
+      console.warn('[brandfetch] file', domain, image.status, type);
+    } else {
+      console.warn('[brandfetch] no logo file', domain);
+    }
+  }
 
-  const data = (await brand.json()) as BrandResponse;
-  const logos = data.logos ?? [];
-  const logo = logos.find((entry) => entry.type === 'logo' && entry.theme === 'light') ?? logos.find((entry) => entry.type === 'logo');
-  const format = logo?.formats?.find((entry) => entry.format === 'svg') ?? logo?.formats?.[0];
-  const src = brandUrl(format?.src ?? data.logo ?? '');
-  if (!src) return null;
-
-  const image = await fetch(src, { cache: 'no-store' });
-  if (!image.ok) return null;
-  const type = image.headers.get('content-type') ?? '';
-  if (!type.startsWith('image/')) return null;
-  return {
-    body: await image.arrayBuffer(),
-    type,
-  };
+  // The Logo API is the public client-ID path; if the configured value is a
+  // client ID rather than an API key, this is the one that works.
+  const clientId = process.env.BRANDFETCH_CLIENT_ID?.trim() || key;
+  const logoApi = await fetch(
+    `https://cdn.brandfetch.io/domain/${encodeURIComponent(domain)}?c=${encodeURIComponent(clientId)}`,
+    { cache: 'no-store' },
+  );
+  const type = logoApi.headers.get('content-type') ?? '';
+  if (!logoApi.ok || !type.startsWith('image/')) {
+    console.warn('[brandfetch] logo api', domain, logoApi.status, type);
+    return null;
+  }
+  return { body: await logoApi.arrayBuffer(), type };
 }
 
 export async function GET(_request: Request, { params }: { params: Promise<{ slug: string }> }) {
