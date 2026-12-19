@@ -17,7 +17,7 @@ function Logo({ brand }: { brand: BrandGame }) {
   return (
     <img
       className="mb-trust-logo"
-      src={`/api/brand-logo/${brand.slug}`}
+      src={`/api/brand-logo/${brand.slug}?v=2`}
       alt={brand.name}
       loading="lazy"
       decoding="async"
