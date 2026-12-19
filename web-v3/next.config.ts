@@ -4,7 +4,9 @@ import { securityHeaders } from './lib/security-headers';
 
 const securityHeaderValues = securityHeaders({
   isDevelopment: process.env.NODE_ENV === 'development',
-  apiUrl: process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8787',
+  apiUrl:
+    process.env.NEXT_PUBLIC_API_URL ??
+    (process.env.NODE_ENV === 'development' ? 'https://api.staoky.fondeo.store' : 'http://localhost:8787'),
 });
 
 const nextConfig: NextConfig = {

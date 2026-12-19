@@ -194,11 +194,16 @@ Staoky's tokens (`components/Header.tsx`):
 
 ```bash
 npm install
-npm run dev        # http://localhost:3001
+npm run dev        # http://localhost:3001, on the deployed API
 npm run typecheck  # tsc --noEmit
 npm run build
 npm run start      # http://localhost:3001
 ```
+
+`NEXT_PUBLIC_API_URL` overrides the API the storefront talks to: in
+development it defaults to `https://api.staoky.fondeo.store` (there is no local
+Worker), and a production build must set it. Public reads are cached in the
+prerender only; `next dev` fetches them fresh on every request.
 
 Port 3001: port 3000 belongs to the v1 Astro app, never run both.
 

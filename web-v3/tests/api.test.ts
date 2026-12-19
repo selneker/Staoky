@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { API_BASE, api } from '../lib/api';
+import { API_BASE, api, apiPublic } from '../lib/api';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -54,5 +54,13 @@ describe('API client', () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error.code).toBe('NETWORK');
+  });
+
+  it('never serves a public read from the dev fetch cache', async () => {
+    const fetchMock = stub(new Response(JSON.stringify({ genres: [] }), { status: 200 }));
+
+    await apiPublic('/v1/genres');
+
+    expect(fetchMock.mock.calls[0]?.[1]?.cache).toBe('no-store');
   });
 });
