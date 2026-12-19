@@ -48,7 +48,9 @@ describe('Brandfetch logo proxy', () => {
 
     const response = await call('roblox');
     expect(response.status).toBe(307);
-    expect(response.headers.get('location')).toBe('https://cdn.brandfetch.io/domain/roblox.com?c=public-client');
+    expect(response.headers.get('location')).toBe(
+      'https://cdn.brandfetch.io/domain/roblox.com/h/56/theme/light/fallback/404/logo?c=public-client',
+    );
     expect(mock).not.toHaveBeenCalled();
   });
 

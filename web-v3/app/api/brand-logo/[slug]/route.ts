@@ -82,9 +82,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
   if (clientId) {
     // The Logo API refuses a request without its public client ID and asks to
     // be hotlinked; the browser is the one loading the image.
-    return NextResponse.redirect(`https://cdn.brandfetch.io/domain/${encodeURIComponent(domain)}?c=${encodeURIComponent(clientId)}`, {
-      headers: { 'cache-control': 'public, max-age=86400' },
-    });
+    return NextResponse.redirect(
+      `https://cdn.brandfetch.io/domain/${encodeURIComponent(domain)}/h/56/theme/light/fallback/404/logo?c=${encodeURIComponent(clientId)}`,
+      { headers: { 'cache-control': 'public, max-age=86400' } },
+    );
   }
 
   const key = process.env.BRANDFETCH_API_KEY?.trim();
