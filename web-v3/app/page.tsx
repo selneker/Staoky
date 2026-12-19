@@ -60,7 +60,7 @@ export default async function HomePage() {
 
   return (
     <>
-      <Hero summary={summary} games={heroGames} gameCount={gameCount} packCount={packCount} />
+      <Hero games={heroGames} gameCount={gameCount} packCount={packCount} />
 
       <section className="mcp-section" id="comment">
         <ComparisonTable />

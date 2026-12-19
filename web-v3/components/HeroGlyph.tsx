@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react';
 
-/** The title holds two marks; they take turns, so one changes every 2.1 s. */
-const SLOTS = 2;
+/** The title holds three marks; they take turns, so one changes every 2.1 s. */
+const SLOTS = 3;
 const TURN_MS = 2100;
 
 /**

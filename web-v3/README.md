@@ -63,32 +63,38 @@ before publishing.
 
 ## Hero
 
-Measured on **mobbin.com** (2026-12-18, at 390 / 768 / 1024 / 1440 / 1920 px)
+Measured on **mobbin.com** (2026-12-19, at 390 / 768 / 1024 / 1440 / 1920 px)
 and rebuilt with Staoky's tokens: `components/Hero.tsx` (a server component),
 `components/HeroGlyph.tsx` (its one client island) and the hero block of
 `app/globals.css`.
 
-- **Title**: two explicit lines in Geist Sans, line-height 1, 80 / 60 / 44 px
-  (lg / md / sm). Below 768 px the size follows the column
-  (`100cqi / --hero-title-fit`; 11.9 em is the longest line plus a 2 % margin),
-  so a line never wraps. Weight 625: Mobbin sets 652 in Saans, and both draw a
-  10 px stem at 80 px. Tracking −0.02em gives the 8 px letter gap measured on
-  Mobbin.
-- **Marks**: each line holds the games' icons stacked in one square (radius
-  30 %, hairline inset). The two marks take turns, one change every 2.1 s,
-  cross-faded with a blur and a 0.78 scale; a click turns to the next one.
-  They are `aria-hidden`: the heading still reads "Rechargez vos jeux en
-  quelques secondes" and carries no link.
-- **Subtitle**: 20/26 px, weight 440, `--secondary`, two sentences with a
-  `<br>` shown from 768 px.
-- **Action**: one 44 px `.primary-pill` ("Voir les jeux"), the rating beside it
-  only when the API returns reviews.
+- **Title**: three explicit lines in Geist Sans, line-height 1, 80 px from
+  1200 px and 60 px from 768 px. Below 768 px the size follows the column
+  (`100cqi / 9.5`, 36.8 px at 390 px) and the hero keeps Mobbin's 20 px gutter,
+  so a line never wraps. Weight 625 (Mobbin sets 652 in Saans; both draw a
+  10 px stem at 80 px), tracking −0.6 px at 80 px and −0.4 px at 60 px. The
+  copy runs "Vos jeux [mark] ici / rechargés [mark] vite / en toute [mark]
+  sécurité.", three lines centred in Mobbin's 240 px block at 1440 px.
+- **Marks**: one mark per line (68 px at 80 px, 0.85em, radius 30 %, hairline
+  inset), its games' icons stacked in the square. The three marks take turns
+  so one changes every 2.1 s, cross-faded with a blur and a 0.78 scale; a click
+  turns to the next one. They are `aria-hidden`: the heading still reads "Vos
+  jeux ici rechargés vite en toute sécurité." and carries no link.
+- **Subtitle**: 20/26 px, weight 440, `--secondary`, two sentences over two
+  lines from 768 px: "Diamants, UC, CP et gemmes sur votre compte." / "Orange
+  Money ou MVola, sans carte bancaire."
+- **Actions**: Mobbin's pair of 44 px pills, 16/600 with 0.2 px tracking, 16 px
+  side padding and an 8 px gap: a filled black **Commencer** pill (`/sign-in`)
+  and a translucent grey **Nos offres** pill with a 20 px arrow (`/plans`).
 - **Showcase**: a tinted well (radius 32) and a sheet (radius 20, canvas
   colour) with the ten games the API lists first — cover, name, genre — under
-  the real count line. Five columns from 1024 px, a snap rail below; under
-  768 px the well runs edge to edge and the sheet leaves the page on the
-  right. Its top sits where Mobbin's does at every breakpoint (776 px at
-  1440 × 900, 720 px at 390 × 844).
+  the real count line. Five columns from 1024 px, a snap rail below. From
+  1200 px the well spans 12 of Mobbin's 16 grid columns plus a 40 px pad each
+  side (1125 px at 1440 px, capped at 1341 px from 1728 px); from 768 to
+  1199 px it keeps a 20 px outer margin with the sheet 40 px in; under 768 px
+  it runs edge to edge with the sheet starting 20 px in, 24 px down and
+  150 % + 30 px wide. Its top sits where Mobbin's does at every breakpoint
+  (776 px at 1440 × 900, 720 px at 390 × 844).
 - **Motion**: Mobbin's entrance (lines 500 ms at 0 and 60 ms, subtitle and
   action at 180 ms, sheet at 700 ms, well at 1350 ms, the marks opening at
   1400 ms), all off under `prefers-reduced-motion`, which also stops the

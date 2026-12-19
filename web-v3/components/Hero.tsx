@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { HeroGlyph } from '@/components/HeroGlyph';
+import { ArrowRight } from '@/components/icons';
 import { number } from '@/lib/format';
-import type { ReviewSummary } from '@/components/Reviews';
 
 /** A canonical game the hero shows: the real one, with its artwork. */
 export interface HeroGame {
@@ -13,14 +13,6 @@ export interface HeroGame {
   art: string;
   /** Square artwork for the mark that turns inside the title. */
   icon: string;
-}
-
-function Star({ off }: { off?: boolean }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" data-off={off || undefined}>
-      <path d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.5l-5.9 3.1 1.2-6.5L2.5 9.5l6.6-.9z" />
-    </svg>
-  );
 }
 
 /** One line of the title, with a turning mark between its two halves. */
@@ -49,58 +41,41 @@ function TitleLine({
 }
 
 export function Hero({
-  summary,
   games,
   gameCount,
   packCount,
 }: {
-  summary: ReviewSummary;
   games: HeroGame[];
   gameCount: number;
   packCount: number;
 }) {
-  const filled = Math.round(summary.average ?? 0);
-  // The games split between the two title lines, so each mark turns through half.
-  const half = Math.ceil(games.length / 2);
+  // Marks split across the three title lines, so one changes every 2.1 s.
+  const marks = [0, 1, 2].map((slot) =>
+    games.filter((_, index) => index % 3 === slot).map((game) => game.icon),
+  );
 
   return (
     <section className="hero" aria-labelledby="hero-title">
       <div className="hero-body">
         <h1 className="hero-title" id="hero-title">
-          <TitleLine before="Rechargez" after="vos jeux" marks={games.slice(0, half).map((game) => game.icon)} slot={0} />
-          <TitleLine
-            before="en"
-            after="quelques secondes"
-            marks={games.slice(half).map((game) => game.icon)}
-            slot={1}
-          />
+          <TitleLine before="Vos jeux" after="ici" marks={marks[0]} slot={0} />
+          <TitleLine before="rechargés" after="vite" marks={marks[1]} slot={1} />
+          <TitleLine before="en toute" after="sécurité." marks={marks[2]} slot={2} />
         </h1>
 
         <p className="hero-lead">
-          Diamants, UC, CP et gemmes livrés sur votre identifiant. <br />
+          Diamants, UC, CP et gemmes sur votre compte. <br />
           Orange Money ou MVola, sans carte bancaire.
         </p>
 
         <div className="hero-actions">
-          <Link className="primary-pill hero-cta" href="/games">
-            <span>Voir les jeux</span>
+          <Link className="hero-pill hero-pill--primary" href="/sign-in">
+            Commencer
           </Link>
-
-          {/* A rating is shown only when reviews back it: no constant, no invented volume. */}
-          {summary.count > 0 ? (
-            <div className="hero-proof">
-              <div className="hero-rating">
-                <span className="hero-stars" aria-hidden="true">
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <Star key={star} off={star > filled} />
-                  ))}
-                </span>
-                <p>
-                  {summary.average?.toString().replace('.', ',')}/5 · {number(summary.count)} avis
-                </p>
-              </div>
-            </div>
-          ) : null}
+          <Link className="hero-pill hero-pill--secondary" href="/plans">
+            Nos offres
+            <ArrowRight size={20} strokeWidth={2} />
+          </Link>
         </div>
       </div>
 

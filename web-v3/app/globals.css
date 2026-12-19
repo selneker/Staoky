@@ -795,19 +795,25 @@ svg {
   margin-top: 0;
 }
 
+/* the hero well measures the page column the way Mobbin's 16-column grid
+   does; pages without the hero keep their own container rules */
+.homepage:has(> .mcp-page > .hero) {
+  container-type: inline-size;
+}
+
 /* ------------------------------ hero ------------------------------ */
-/* Structure measured on mobbin.com (2026-12-18, at 390 / 768 / 1024 / 1440 /
-   1920 px): a centred column of explicit title lines, each with a game mark
-   turning inside it, a two-line subtitle, a row of pills, then a sheet on a
+/* Structure measured on mobbin.com (2026-12-19, at 390 / 768 / 1024 / 1440 /
+   1920 px): a centred column of three title lines, each with a game mark
+   turning inside it, a two-line subtitle, a pair of pills, then a sheet on a
    tinted well. The rhythm and the motion are Mobbin's; the colours are
-   Staoky's tokens. The header and the page padding already take 104 px above
-   the hero, so the top offsets are Mobbin's minus 104. */
+   Staoky's tokens. The header, the page's 24 px top and the hero's own top
+   padding put the title at Mobbin's 228 px and the well at 776 px. */
 
 .hero {
   /* the longest title line, in em: below 768 px the size follows the column */
-  --hero-title-fit: 11.9;
+  --hero-title-fit: 9.5;
   --hero-title-size: 80px;
-  --hero-title-tracking: -0.02em;
+  --hero-title-tracking: -0.6px;
   --hero-heading-gap: 40px;
   --hero-cta-top: 64px;
   /* Mobbin's hero without its top padding: the showcase starts where Mobbin's does
@@ -819,7 +825,7 @@ svg {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 1fr auto;
-  padding: 96px 0 0;
+  padding: 84px 0 0;
   text-align: center;
 }
 
@@ -938,7 +944,7 @@ svg {
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 8px 16px;
+  gap: 8px;
   margin-top: var(--hero-cta-top);
   animation: hero-support-in 500ms ease 180ms both;
 }
@@ -952,43 +958,52 @@ svg {
   letter-spacing: 0.2px;
 }
 
-.hero-proof {
-  display: flex;
+.hero-pill {
+  display: inline-flex;
   align-items: center;
-  gap: 20px;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 9999px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  transition: background-color 0.25s var(--ease);
 }
 
-.hero-rating {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-  text-align: left;
+.hero-pill--primary {
+  background: var(--ink);
+  color: var(--canvas);
 }
 
-.hero-stars {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  color: #fb923c;
+.hero-pill--primary:hover {
+  background: color-mix(in srgb, var(--ink) 88%, var(--canvas));
 }
 
-.hero-stars svg {
-  width: 15px;
-  height: 15px;
+.hero-pill--secondary {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
 }
 
-.hero-rating p {
-  color: var(--secondary);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 18px;
+.hero-pill--secondary:hover {
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+
+.hero-pill svg {
+  flex: none;
 }
 
 /* the showcase: the catalogue on a sheet, the sheet on a tinted well */
 .hero-well {
-  /* a grid item: without this the rail's content would widen the column */
+  /* a grid item: without this the rail's content would widen the column.
+     At 1200 px and up the well spans 12 of Mobbin's 16 grid columns plus a
+     40 px pad each side (1125 px at 1440, capped at 1341 px from 1728 px) */
   min-width: 0;
+  width: min(calc(75cqi + 105px), 1341px);
+  margin-inline: calc((100% - min(calc(75cqi + 105px), 1341px)) / 2);
   padding: 40px 40px 0;
   border-radius: var(--radius-well) var(--radius-well) 0 0;
   background: var(--section-surface);
@@ -1138,9 +1153,16 @@ svg {
 @media (max-width: 1199px) {
   .hero {
     --hero-title-size: 60px;
+    --hero-title-tracking: -0.4px;
     --hero-heading-gap: 32px;
     --hero-body-min: min(660px, calc(100svh - 284px));
-    padding: 56px 0 0;
+    padding: 44px 0 0;
+  }
+
+  /* the well keeps Mobbin's 20 px outer margin, and the sheet sits 40 px in */
+  .hero-well {
+    width: calc(100cqi + 2 * var(--page-gutter) - 40px);
+    margin-inline: calc((100% - (100cqi + 2 * var(--page-gutter) - 40px)) / 2);
   }
 
   .hero-body {
@@ -1173,11 +1195,14 @@ svg {
 
 @media (max-width: 767px) {
   .hero {
-    --hero-title-size: min(44px, calc(100cqi / var(--hero-title-fit)));
+    --hero-title-size: min(60px, calc(100cqi / var(--hero-title-fit)));
     --hero-heading-gap: 24px;
     --hero-cta-top: 40px;
     --hero-body-min: min(592px, calc(100svh - 208px));
-    padding: 24px 0 0;
+    /* Mobbin's 20 px mobile gutter whatever the page gutter is (24 below
+       1100 px, 16 below 700 px) */
+    margin-inline: calc(20px - var(--page-gutter));
+    padding: 12px 0 0;
   }
 
   .hero-body {
@@ -1185,7 +1210,7 @@ svg {
   }
 
   .hero-lead {
-    max-width: 400px;
+    max-width: 100%;
   }
 
   .hero-lead br {
@@ -1194,12 +1219,15 @@ svg {
 
   /* the well runs edge to edge and the sheet leaves the page on the right */
   .hero-well {
-    margin: 0 calc(var(--page-gutter) * -1);
-    padding: 24px 0 0 var(--page-gutter);
+    width: auto;
+    margin: 0 -20px;
+    padding: 24px 0 0 20px;
     border-radius: 0;
+    overflow: hidden;
   }
 
   .hero-sheet {
+    width: calc(150% + 30px);
     border-radius: 16px 0 0;
   }
 
@@ -3859,17 +3887,6 @@ svg {
 }
 
 @media (max-width: 360px) {
-  .hero-proof {
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .hero-rating {
-    align-items: center;
-    text-align: center;
-  }
-
   .sm-footer-navigation {
     grid-template-columns: minmax(0, 1fr);
   }
