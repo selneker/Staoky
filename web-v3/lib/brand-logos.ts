@@ -17,14 +17,13 @@ export const BRAND_GAMES: BrandGame[] = [
   { slug: 'call-of-duty-mobile', name: 'Call of Duty', domain: 'callofduty.com' },
   { slug: 'roblox', name: 'Roblox', domain: 'roblox.com' },
   { slug: 'wild-rift', name: 'League of Legends', domain: 'leagueoflegends.com' },
-  { slug: 'garena-undawn', name: 'Undawn', domain: 'undawn.com' },
 ];
 
-/** Groups reuse the six wordmarks so every set fills the Mobbin row. */
+/** Groups reuse the five wordmarks so every set fills the Mobbin row. */
 const at = (...indexes: number[]) => indexes.map((index) => BRAND_GAMES[index]);
 
 export const BRAND_GROUPS = {
-  large: [at(0, 1, 2, 3, 4), at(5, 0, 1, 2, 3), at(4, 5, 0, 1)],
-  medium: [at(0, 1, 2, 3), at(4, 5, 0), at(1, 2, 3), at(4, 5, 0, 1)],
-  small: [at(0, 1, 2), at(3, 4, 5), at(0, 2, 4), at(1, 3, 5), at(4, 5)],
+  large: [at(0, 1, 2, 3, 4), at(4, 0, 1, 2, 3), at(3, 4, 0, 1)],
+  medium: [at(0, 1, 2, 3), at(4, 0, 1), at(2, 3, 4), at(4, 0, 1, 2)],
+  small: [at(0, 1, 2), at(3, 4, 0), at(1, 2, 3), at(4, 0, 1), at(2, 3)],
 } as const;
