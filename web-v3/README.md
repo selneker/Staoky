@@ -127,8 +127,13 @@ a 1045 px column (`.mb-wrap`). Vertical rhythm 160 px, 80 px below 768 px.
 - **Title**: 44/48 px, weight 625, −0.4 px (32/36 px, no tracking, below
   768 px); the closing call is 60/60 px. Centre or left as on Mobbin, with no
   tag or description under it.
-- **Six details** (`CraftGrid.tsx`): a 3 × 2 grid of tinted cards (radius 24,
-  padding 24): title, one 56 px icon, one line.
+- **Statement** (`mb-editorial`): the problem/solution block from Mobbin, on
+  the full-width 16-column page grid. The copy sits in columns 3–12 at 1440 px
+  (2–12 from 1200 px, 3–10 once the 1728 px frame caps), left-aligned, with a
+  44 px gap between the ink heading and the grey paragraph. Both use 44/48 px
+  at weight 625 and −0.4 px; below 768 px they drop to 32/36 px with no
+  tracking, the explicit line breaks turn off, and the section padding goes
+  from 160 px to 120/80 px.
 - **Estimator** (`Estimator.tsx` unchanged in its logic): the copy on the left
   (375 px), the calculator on a well (radius 32) with its two panels stacked as
   white cards.

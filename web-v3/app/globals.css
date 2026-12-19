@@ -2358,6 +2358,142 @@ svg {
   white-space: nowrap;
 }
 
+/* the divider between the logo row and the statement: Mobbin's 6 % hairline,
+   full content width on a phone, 14 of 16 columns from 1200 px and 12 from
+   1440 px. */
+.mb-rule {
+  width: calc(100cqw + var(--page-gutter) * 2);
+  margin-left: calc((100% - (100cqw + var(--page-gutter) * 2)) / 2);
+}
+
+.mb-rule-inner {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: 20px;
+  width: min(100%, 1728px);
+  margin-inline: auto;
+  padding-inline: 20px;
+}
+
+.mb-rule hr {
+  grid-column: 1 / -1;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--surface-secondary);
+}
+
+@media (min-width: 1200px) {
+  .mb-rule hr {
+    grid-column: 2 / span 14;
+  }
+}
+
+@media (min-width: 1440px) {
+  .mb-rule hr {
+    grid-column: 3 / span 12;
+  }
+}
+
+/* the problem/solution statement under the logo row, as on Mobbin: a 44/48
+   left column on the 16-column page grid, 44 px between the ink title and the
+   grey paragraph. The two lines break explicitly from 768 px and wrap
+   naturally on a phone. */
+.mb-editorial {
+  width: calc(100cqw + var(--page-gutter) * 2);
+  margin-top: 0;
+  margin-left: calc((100% - (100cqw + var(--page-gutter) * 2)) / 2);
+  padding: 160px 0;
+  background: var(--canvas);
+}
+
+.homepage--landing > .mcp-page > section.mb-editorial {
+  margin-top: 0;
+}
+
+.mb-editorial-inner {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: 20px;
+  width: min(100%, 1728px);
+  margin-inline: auto;
+  padding-inline: 20px;
+}
+
+.mb-editorial-copy {
+  display: flex;
+  flex-direction: column;
+  grid-column: 3 / span 10;
+  gap: 44px;
+}
+
+.mb-editorial-title,
+.mb-editorial-body {
+  margin: 0;
+  font-size: 44px;
+  font-weight: 625;
+  line-height: 48px;
+  letter-spacing: -0.4px;
+}
+
+.mb-editorial-title {
+  color: var(--ink);
+}
+
+.mb-editorial-body {
+  color: var(--secondary);
+}
+
+.mb-editorial-break {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .mb-editorial-break {
+    display: block;
+  }
+}
+
+@media (max-width: 1199px) {
+  .mb-editorial {
+    padding: 120px 0;
+  }
+
+  .mb-editorial-copy {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 1200px) {
+  .mb-editorial-copy {
+    grid-column: 2 / span 11;
+  }
+}
+
+@media (min-width: 1440px) {
+  .mb-editorial-copy {
+    grid-column: 3 / span 10;
+  }
+}
+
+@media (min-width: 1728px) {
+  .mb-editorial-copy {
+    grid-column: 3 / span 8;
+  }
+}
+
+@media (max-width: 767px) {
+  .mb-editorial {
+    padding: 80px 0;
+  }
+
+  .mb-editorial-title,
+  .mb-editorial-body {
+    font-size: 32px;
+    line-height: 36px;
+    letter-spacing: 0;
+  }
+}
+
 /* the six details: one tinted card each, a title, an icon, one line */
 .mb-grid {
   display: grid;

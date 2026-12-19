@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { Hero } from '@/components/Hero';
 import { TrustedBrands } from '@/components/TrustedBrands';
-import { CraftGrid } from '@/components/CraftGrid';
 import { Estimator } from '@/components/Estimator';
 import { CategoryTiles } from '@/components/CategoryTiles';
 import { OrderScene } from '@/components/OrderScene';
@@ -65,10 +64,25 @@ export default async function HomePage() {
 
       <TrustedBrands />
 
-      <section className="mb-band" id="paiement">
-        <div className="mb-wrap">
-          <h2 className="mb-title">Six détails qui font la différence.</h2>
-          <CraftGrid />
+      <div className="mb-rule" aria-hidden="true">
+        <div className="mb-rule-inner">
+          <hr />
+        </div>
+      </div>
+
+      <section className="mb-editorial" aria-labelledby="mb-editorial-title">
+        <div className="mb-editorial-inner">
+          <div className="mb-editorial-copy">
+            <h2 className="mb-editorial-title" id="mb-editorial-title">
+              Recharger prenait des heures.
+              <br className="mb-editorial-break" /> C'est une page.
+            </h2>
+            <p className="mb-editorial-body">
+              Chaque joueur connaît ça.
+              <br className="mb-editorial-break" /> Des identifiants notés partout,
+              <br className="mb-editorial-break" /> et jamais le bon sous la main.
+            </p>
+          </div>
         </div>
       </section>
 
