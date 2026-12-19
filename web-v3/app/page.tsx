@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Hero } from '@/components/Hero';
 import { TrustedBrands } from '@/components/TrustedBrands';
 import { ProblemGallery } from '@/components/ProblemGallery';
-import { CategoryTiles } from '@/components/CategoryTiles';
+import { LibraryGrid } from '@/components/LibraryGrid';
 import { OrderScene } from '@/components/OrderScene';
 import { FinalCta } from '@/components/FinalCta';
 import { Faq } from '@/components/Faq';
@@ -17,7 +17,6 @@ import {
   type ApiGenre,
   type ArtworkMap,
 } from '@/lib/catalogue';
-import { number } from '@/lib/format';
 import { faqs } from '@/data/catalog';
 
 /** The hero sheet lists ten games. */
@@ -43,18 +42,19 @@ export default async function HomePage() {
     .flatMap((genre) =>
       genre.games.flatMap((game) => {
         const cover = coverFor(game.slug, artwork[game.slug]);
-        return cover
-          ? [
-              {
-                code: game.code,
-                name: game.name,
-                slug: game.slug,
-                genre: genre.name,
-                art: cardCover(cover),
-                icon: markImage(iconFor(game.slug, artwork[game.slug]) ?? cover),
-              },
-            ]
-          : [];
+        if (!cover) return [];
+        const icon = iconFor(game.slug, artwork[game.slug]) ?? cover;
+        return [
+          {
+            code: game.code,
+            name: game.name,
+            slug: game.slug,
+            genre: genre.name,
+            art: cardCover(cover),
+            icon: markImage(icon),
+            poster: posterImage(icon),
+          },
+        ];
       }),
     )
     .filter((game, index, all) => all.findIndex((other) => other.slug === game.slug) === index);
@@ -113,20 +113,7 @@ export default async function HomePage() {
 
       <ProblemGallery themes={galleryThemes} />
 
-      <section className="mb-band mb-band--tint" id="catalogue">
-        <div className="mb-wrap">
-          <h2 className="mb-title">Parcourir par famille de jeu.</h2>
-          <p className="mb-sub">
-            {gameCount} jeux · {number(packCount)} packs
-          </p>
-          <div className="mb-actions">
-            <Link className="ghost-pill" href="/games">
-              Tous les jeux
-            </Link>
-          </div>
-          <CategoryTiles genres={homepageGenres} artwork={artwork} />
-        </div>
-      </section>
+      <LibraryGrid games={games.slice(0, 6)} gameCount={gameCount} />
 
       <section className="mb-band" id="suivi">
         <div className="mb-wrap">

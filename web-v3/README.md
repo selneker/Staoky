@@ -152,9 +152,16 @@ a 1045 px column (`.mb-wrap`). Vertical rhythm 160 px, 80 px below 768 px.
   and it stays still out of view and under `prefers-reduced-motion`. It
   replaces the Estimator band ("Le total avant de payer."); `Estimator.tsx`
   stays in `components/` for a later placement.
-- **Game families** (`CategoryTiles.tsx`): on the tinted band, white cards of
-  407/504 (radius 24, padding 40) with three marks, the family and its counts,
-  linking to `/games?genre=…`.
+- **Library grid** (`LibraryGrid.tsx`): Mobbin's "One library for all your
+  needs", centred two lines at 44/48 px (32/36 px below 768 px), 80 px above
+  a 3 × 2 grid of 335 × 330 cards (2 × 3 from 768 px, 1 × 6 below, 20 px
+  gutter on a phone) on the 6 % wash, radius 24, a 20/26 px title 24 px from
+  the top. Each card holds one scene built from the catalogue: three fanned
+  game marks (80 px, −12°/0°/12°), a catalogue window with six key-art tiles
+  and its sheet, a 160 × 347 game page clipped by the card, the plan stack
+  (Régulier, 9 000 Ar, "Populaire"), the mobile-money sheet (Orange Money,
+  MVola, Airtel Money) and the ST-4821 order steps. It replaces the
+  "Parcourir par famille de jeu." band; `CategoryTiles` is gone.
 - **Order tracking** (`OrderScene.tsx`): the scene and its chat on a well, as
   the hero's sheet; edge to edge below 768 px.
 - **Reviews** (`Reviews.tsx`): one quoted review at 44/48 with its author at the

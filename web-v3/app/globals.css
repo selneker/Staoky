@@ -2791,64 +2791,496 @@ svg {
   line-height: 22px;
 }
 
-/* families: one white card each on the tinted band */
-.mb-story-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
-  margin-top: 80px;
+/* "Tous vos jeux. Un seul endroit.": Mobbin's "One library for all your needs"
+   grid, measured at 1440 and 390 px — six cards on the 6 % wash, 3 columns of
+   335 × 330 (2 from 768 px, 1 on a phone), radius 24, a 20/26 title 24 px from
+   the top and a scene below. Each scene is built from the catalogue instead of
+   borrowed screenshots. */
+.mb-library {
+  width: calc(100cqw + var(--page-gutter) * 2);
+  margin-top: 0;
+  margin-left: calc((100% - (100cqw + var(--page-gutter) * 2)) / 2);
+  padding: var(--home-pad) 0;
+  background: var(--canvas);
 }
 
-.mb-story {
+.homepage--landing > .mcp-page > section.mb-library {
+  margin-top: 0;
+}
+
+.mb-library-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  margin-top: 40px;
+  padding: 0;
+  list-style: none;
+}
+
+.mb-library-card {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  aspect-ratio: 407 / 504;
-  padding: 40px;
+  height: 330px;
+  overflow: hidden;
   border-radius: var(--home-radius);
-  background: var(--canvas);
+  background: var(--surface-secondary);
+}
+
+.mb-library-card h3 {
+  flex: 0 0 50px;
+  margin: 0;
+  padding-top: 24px;
   color: var(--ink);
-  transition: box-shadow 0.2s var(--ease);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 26px;
+  text-align: center;
 }
 
-.mb-story:hover {
-  box-shadow: 0 0 0 1px var(--border-strong);
+.mb-library-pane {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding-bottom: 24px;
+  overflow: hidden;
 }
 
-.mb-story-marks {
-  display: flex;
-  gap: 8px;
+/* Jeux: three game marks fanned, as Mobbin's Apps card */
+.mb-library-fan {
+  position: relative;
+  width: 235px;
+  height: 100px;
 }
 
-.mb-story-marks img,
-.mb-mark {
-  width: 64px;
-  height: 64px;
-  border-radius: 18px;
+.mb-library-fan-icon {
+  position: absolute;
+  top: 8px;
+  width: 80px;
+  height: 80px;
+  border-radius: 30%;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.04);
+}
+
+.mb-library-fan-icon::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 30%;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.1);
+}
+
+.mb-library-fan-icon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 30%;
   object-fit: cover;
 }
 
-.mb-mark {
+.mb-library-fan-icon[data-i='0'] {
+  left: 0;
+  z-index: 1;
+  transform: rotate(-12deg);
+}
+
+.mb-library-fan-icon[data-i='1'] {
+  left: 77px;
+  z-index: 2;
+}
+
+.mb-library-fan-icon[data-i='2'] {
+  left: 154px;
+  z-index: 1;
+  transform: rotate(12deg);
+}
+
+/* Boutique: a catalogue window and its sheet, as Mobbin's Sites card */
+.mb-library-web {
+  position: relative;
+  width: 255px;
+  height: 178px;
+}
+
+.mb-library-web-sheet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 255px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--canvas);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+}
+
+.mb-library-web-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--ink);
+}
+
+.mb-library-web-head b {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+}
+
+.mb-library-web-head em {
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--surface-tertiary);
+  color: var(--secondary);
+  font-size: 8px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 10px;
+}
+
+.mb-library-web-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.mb-library-web-tiles img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.mb-library-web-doc {
+  position: absolute;
+  bottom: 0;
+  left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 210px;
+  padding: 12px 10px;
+  border-radius: 10px;
+  background: var(--canvas);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+}
+
+.mb-library-web-doc i {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-tertiary);
+}
+
+.mb-library-web-doc i:nth-child(2) {
+  width: 80%;
+}
+
+.mb-library-web-doc i:nth-child(3) {
+  width: 55%;
+}
+
+/* Fiches: a game page in a phone, clipped by the card as Mobbin's Screens */
+.mb-library-phone {
+  position: absolute;
+  top: 32px;
+  left: 50%;
+  width: 160px;
+  height: 347px;
+  margin-left: -80px;
+  overflow: hidden;
+  border-radius: 12.22% / 5.65%;
+  background: var(--surface-tertiary);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.04);
+}
+
+.mb-library-phone > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mb-library-phone-head {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 12px 26px;
+  background: linear-gradient(rgba(10, 10, 10, 0.55), transparent);
+  color: #fff;
+}
+
+.mb-library-phone-head img {
+  width: 22px;
+  height: 22px;
+  border-radius: 30%;
+  object-fit: cover;
+}
+
+.mb-library-phone-head b {
+  overflow: hidden;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mb-library-phone-cta {
+  position: absolute;
+  top: 186px;
+  right: 12px;
+  left: 12px;
+  padding: 7px 0;
+  border-radius: 999px;
+  background: var(--canvas);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+}
+
+/* Abonnements: the plans as a stack, the current one on top */
+.mb-library-plans {
+  position: relative;
+  width: 220px;
+  height: 140px;
+}
+
+.mb-library-plan {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 180px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--canvas);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+}
+
+.mb-library-plan b {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.mb-library-plan em {
+  color: var(--ink);
+  font-size: 16px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.mb-library-plan small {
+  color: var(--secondary);
+  font-size: 10px;
+  line-height: 13px;
+}
+
+.mb-library-plan-tag {
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--canvas);
+  font-size: 8px;
+  font-weight: 600;
+  line-height: 10px;
+}
+
+.mb-library-plan[data-i='0'] {
+  top: 34px;
+  left: 0;
+  z-index: 1;
+  transform: rotate(-6deg);
+}
+
+.mb-library-plan[data-i='1'] {
+  top: 8px;
+  left: 20px;
+  z-index: 3;
+}
+
+.mb-library-plan[data-i='2'] {
+  top: 30px;
+  left: 40px;
+  z-index: 2;
+  transform: rotate(6deg);
+}
+
+/* Paiement: the mobile-money sheet, as Mobbin's UI Elements card */
+.mb-library-pay {
+  display: flex;
+  flex-direction: column;
+  width: 250px;
+  padding: 14px 16px 16px;
+  border-radius: 16px;
+  background: var(--canvas);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+}
+
+.mb-library-pay-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--secondary);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.mb-library-pay-row i {
   display: grid;
   place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
   background: var(--surface-tertiary);
-  font-size: 16px;
+  color: var(--secondary);
+  font-family: var(--mono-font);
+  font-size: 8px;
+  font-style: normal;
   font-weight: 600;
 }
 
-.mb-story-copy h3 {
-  font-size: 20px;
+.mb-library-pay-row b {
+  flex: 1;
   font-weight: 500;
-  line-height: 26px;
-  letter-spacing: 0;
 }
 
-.mb-story-copy p {
-  margin-top: 4px;
+.mb-library-pay-row s {
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 50%;
+}
+
+.mb-library-pay-row[data-on] {
+  color: var(--ink);
+}
+
+.mb-library-pay-row[data-on] b {
+  font-weight: 600;
+}
+
+.mb-library-pay-row[data-on] i {
+  background: var(--ink);
+  color: var(--canvas);
+}
+
+.mb-library-pay-row[data-on] s {
+  border-color: var(--ink);
+  background: var(--ink);
+  box-shadow: inset 0 0 0 3px var(--canvas);
+}
+
+.mb-library-pay-cta {
+  margin-top: 12px;
+  padding: 8px 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--canvas);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+}
+
+/* Suivi: the order steps in a white card */
+.mb-library-track {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 250px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--canvas);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+}
+
+.mb-library-track-id {
   color: var(--secondary);
-  font-size: 14px;
-  font-weight: 400;
-  line-height: 22px;
+  font-family: var(--mono-font);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.mb-library-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--secondary);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.mb-library-step i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--surface-quaternary);
+}
+
+.mb-library-step b {
+  font-weight: 500;
+}
+
+.mb-library-step[data-state='done'] {
+  color: var(--ink);
+}
+
+.mb-library-step[data-state='done'] i {
+  background: var(--ink);
+}
+
+.mb-library-step[data-state='active'] {
+  color: var(--ink);
+}
+
+.mb-library-step[data-state='active'] b {
+  font-weight: 600;
+}
+
+.mb-library-step[data-state='active'] i {
+  background: var(--ink);
+  box-shadow: 0 0 0 3px var(--surface-tertiary);
+}
+
+@media (min-width: 768px) {
+  .mb-library-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 80px;
+  }
+}
+
+@media (min-width: 1200px) {
+  .mb-library-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Mobbin keeps its 20 px page gutter around the cards on a phone */
+@media (max-width: 767px) {
+  .mb-library-grid {
+    margin-inline: 20px;
+  }
 }
 
 /* order tracking: the scene on a well, as the hero's sheet */
@@ -3030,18 +3462,12 @@ svg {
   }
 
   .mb-grid,
-  .mb-story-grid,
   .mb-review-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .mb-card,
-  .mb-story {
+  .mb-card {
     padding: 24px;
-  }
-
-  .mb-story {
-    aspect-ratio: 350 / 433;
   }
 
   /* the tracking scene runs edge to edge, as the hero's sheet does */
