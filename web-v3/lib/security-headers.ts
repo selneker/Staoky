@@ -30,8 +30,9 @@ export function contentSecurityPolicy({ isDevelopment, apiUrl }: SecurityHeaderO
     // React attaches handlers with addEventListener; no inline handler attributes.
     "script-src-attr 'none'",
     "style-src 'self' 'unsafe-inline'",
-    // Resolved game artwork lives on IGDB's image CDN; the rest is local.
-    "img-src 'self' data: blob: https://images.igdb.com",
+    // Resolved game artwork lives on IGDB's image CDN; the brand strip hotlinks
+    // Brandfetch's Logo API; the rest is local.
+    "img-src 'self' data: blob: https://images.igdb.com https://cdn.brandfetch.io",
     "font-src 'self'",
     `connect-src 'self' ${apiOrigin}`,
     "media-src 'self'",
