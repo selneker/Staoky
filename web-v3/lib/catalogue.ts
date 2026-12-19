@@ -152,6 +152,15 @@ export function markImage(url: string): string {
   return url.replace('/t_cover_big/', '/t_thumb_2x/');
 }
 
+/**
+ * Portrait artwork for the phone-shaped gallery card: IGDB renders the same
+ * picture at 528 × 704, three times the 63 px app icon. A local file and any
+ * URL without an IGDB size segment come back as is.
+ */
+export function posterImage(url: string): string {
+  return url.replace(/\/upload\/t_[^/]+\//, '/upload/t_cover_big_2x/');
+}
+
 const STOP_WORDS = new Set([
   'a', 'an', 'and', 'of', 'the', 'la', 'le', 'les', 'de', 'des', 'du', 'et', 'pour', 'au', 'aux',
 ]);

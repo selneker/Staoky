@@ -134,9 +134,24 @@ a 1045 px column (`.mb-wrap`). Vertical rhythm 160 px, 80 px below 768 px.
   at weight 625 and −0.4 px; below 768 px they drop to 32/36 px with no
   tracking, the explicit line breaks turn off, and the section padding goes
   from 160 px to 120/80 px.
-- **Estimator** (`Estimator.tsx` unchanged in its logic): the copy on the left
-  (375 px), the calculator on a well (radius 32) with its two panels stacked as
-  white cards.
+- **Screenshot ticker** (`ProblemGallery.tsx`): directly under the statement,
+  on Mobbin's "Clean dashboards" strip, with 80 px between the statement copy
+  and the heading. The 44/48 px heading (32/36 px below 768 px) sits in
+  columns 3–12 at 1440 px (2–12 from 1200 px) with a 40 px sparkle (32 px on
+  a phone, 16/12 px before the text) and a blinking caret. Every three
+  seconds it types the next game family and the eight cards swap to that
+  family's games: the outgoing screen rises 16 px, blurs 4 px and fades over
+  600 ms while the next one follows from below. The row drifts left at about
+  40 px/s (91 s per copy, two copies for the loop) with 20 px between cards:
+  four web cards 576 × 384 (464 × 308 on a phone) and four phone cards
+  304 × 384 (208 × 308), radius 32, on the 6 % wash. Inside a card the web
+  screen sits at 32/32 and 512 × 320 (24/24 and 416 × 260 on a phone, radius
+  8), the phone screen at 32/32 and 240 × 520 (24/24 and 160 × 347) clipped
+  by the card, and the 63 px game mark (56 px on a phone, radius 30 %) at
+  20/20 (18/18). Cards link to the game, the row pauses on hover and focus,
+  and it stays still out of view and under `prefers-reduced-motion`. It
+  replaces the Estimator band ("Le total avant de payer."); `Estimator.tsx`
+  stays in `components/` for a later placement.
 - **Game families** (`CategoryTiles.tsx`): on the tinted band, white cards of
   407/504 (radius 24, padding 40) with three marks, the family and its counts,
   linking to `/games?genre=…`.

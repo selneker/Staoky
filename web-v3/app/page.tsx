@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Hero } from '@/components/Hero';
 import { TrustedBrands } from '@/components/TrustedBrands';
-import { Estimator } from '@/components/Estimator';
+import { ProblemGallery } from '@/components/ProblemGallery';
 import { CategoryTiles } from '@/components/CategoryTiles';
 import { OrderScene } from '@/components/OrderScene';
 import { FinalCta } from '@/components/FinalCta';
@@ -13,6 +13,7 @@ import {
   coverFor,
   iconFor,
   markImage,
+  posterImage,
   type ApiGenre,
   type ArtworkMap,
 } from '@/lib/catalogue';
@@ -58,6 +59,30 @@ export default async function HomePage() {
     )
     .filter((game, index, all) => all.findIndex((other) => other.slug === game.slug) === index);
 
+  // The gallery's families: those the API fills with eight games that have art.
+  const galleryThemes = homepageGenres
+    .map((genre) => ({
+      id: genre.id,
+      name: genre.name,
+      games: genre.games
+        .flatMap((game) => {
+          const cover = coverFor(game.slug, artwork[game.slug]);
+          const icon = iconFor(game.slug, artwork[game.slug]);
+          if (!cover || !icon) return [];
+          return [
+            {
+              code: game.code,
+              name: game.name,
+              cover: cardCover(cover),
+              poster: posterImage(icon),
+              icon: markImage(icon),
+            },
+          ];
+        })
+        .slice(0, 8),
+    }))
+    .filter((theme) => theme.games.length === 8);
+
   return (
     <>
       <Hero games={games.slice(0, HERO_GAMES)} gameCount={gameCount} packCount={packCount} />
@@ -86,20 +111,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <section className="mb-band" id="tarifs">
-        <div className="mb-wrap mb-split">
-          <div className="mb-split-copy">
-            <h2 className="mb-title mb-title--start">Le total avant de payer.</h2>
-            <p className="mb-sub mb-sub--start">Le montant débité, remise comprise.</p>
-            <Link className="ghost-pill" href="/plans">
-              Voir les abonnements
-            </Link>
-          </div>
-          <div className="mb-well">
-            <Estimator />
-          </div>
-        </div>
-      </section>
+      <ProblemGallery themes={galleryThemes} />
 
       <section className="mb-band mb-band--tint" id="catalogue">
         <div className="mb-wrap">

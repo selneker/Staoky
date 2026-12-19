@@ -2402,7 +2402,8 @@ svg {
   width: calc(100cqw + var(--page-gutter) * 2);
   margin-top: 0;
   margin-left: calc((100% - (100cqw + var(--page-gutter) * 2)) / 2);
-  padding: 160px 0;
+  /* 80 px under the statement is Mobbin's gap to the screenshot ticker */
+  padding: 160px 0 80px;
   background: var(--canvas);
 }
 
@@ -2455,7 +2456,7 @@ svg {
 
 @media (max-width: 1199px) {
   .mb-editorial {
-    padding: 120px 0;
+    padding: 120px 0 80px;
   }
 
   .mb-editorial-copy {
@@ -2491,6 +2492,263 @@ svg {
     font-size: 32px;
     line-height: 36px;
     letter-spacing: 0;
+  }
+}
+
+/* the screenshot ticker under the statement, as on Mobbin: a heading that
+   types the active family beside a sparkle, then eight game screens drifting
+   left — four web screens and four phone screens, 20 px apart. Measured at
+   1440 px: 576 × 384 and 304 × 384 cards (464 × 308 and 208 × 308 on a
+   phone), the web screen at 32/32 and 512 × 320, the phone screen at 32/32
+   and 240 × 520 clipped by the card, the app icon at 20/20 and 63 px. */
+.mb-gallery {
+  width: calc(100cqw + var(--page-gutter) * 2);
+  margin-top: 0;
+  margin-left: calc((100% - (100cqw + var(--page-gutter) * 2)) / 2);
+  padding: 0 0 var(--home-pad);
+  background: var(--canvas);
+}
+
+.homepage--landing > .mcp-page > section.mb-gallery {
+  margin-top: 0;
+}
+
+.mb-gallery-title {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--ink);
+  font-size: 44px;
+  font-weight: 625;
+  line-height: 48px;
+  letter-spacing: -0.4px;
+}
+
+.mb-gallery-glyph {
+  position: relative;
+  top: -4px;
+  display: inline-block;
+  width: 40px;
+  height: 40px;
+  margin-right: 16px;
+  vertical-align: middle;
+  animation: mb-gallery-glyph 3s ease-in-out infinite;
+}
+
+.mb-gallery-glyph svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.mb-gallery-caret {
+  display: inline-block;
+  animation: mb-gallery-caret 1s ease-in-out infinite;
+}
+
+.mb-gallery-ticker {
+  margin-top: 64px;
+  overflow: hidden;
+}
+
+.mb-gallery-track {
+  display: flex;
+  width: max-content;
+  animation: mb-gallery-drift 91s linear infinite;
+}
+
+/* one copy is 3680 px: 91 s moves it by half the track, then the loop repeats */
+.mb-gallery-track[data-still],
+.mb-gallery-ticker:hover .mb-gallery-track,
+.mb-gallery-ticker:focus-within .mb-gallery-track {
+  animation-play-state: paused;
+}
+
+.mb-gallery-set {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.mb-gallery-card {
+  position: relative;
+  display: block;
+  flex-shrink: 0;
+  width: 464px;
+  height: 308px;
+  margin-right: 20px;
+  overflow: hidden;
+  border-radius: 32px;
+  background: var(--surface-secondary);
+}
+
+.mb-gallery-card--phone {
+  width: 208px;
+}
+
+.mb-gallery-card:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -4px;
+}
+
+.mb-gallery-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.mb-gallery-screen {
+  position: absolute;
+  top: 24px;
+  left: 24px;
+  height: 260px;
+  aspect-ratio: 368 / 230;
+  overflow: hidden;
+  border-radius: 8px;
+  box-shadow: 0 8.989px 13.483px rgba(0, 0, 0, 0.04);
+}
+
+.mb-gallery-card--phone .mb-gallery-screen {
+  width: 160px;
+  height: auto;
+  aspect-ratio: 240 / 520;
+  /* Mobbin's phone outline: 29 px on the corners, 19 px on the sides */
+  border-radius: 12.22% / 5.65%;
+}
+
+.mb-gallery-screen img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mb-gallery-appicon {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  width: 56px;
+  height: 56px;
+  border-radius: 30%;
+  filter: drop-shadow(0 12px 40px rgba(0, 0, 0, 0.16));
+}
+
+.mb-gallery-appicon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 30%;
+  object-fit: cover;
+}
+
+.mb-gallery-appicon::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 30%;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.1);
+}
+
+@keyframes mb-gallery-drift {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes mb-gallery-caret {
+  0%,
+  45% {
+    opacity: 1;
+  }
+
+  55%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes mb-gallery-glyph {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+
+  50% {
+    transform: rotate(90deg);
+  }
+}
+
+@media (min-width: 768px) {
+  .mb-gallery-card {
+    width: 576px;
+    height: 384px;
+  }
+
+  .mb-gallery-card--phone {
+    width: 304px;
+  }
+
+  .mb-gallery-screen {
+    top: 32px;
+    left: 32px;
+    height: 320px;
+  }
+
+  .mb-gallery-card--phone .mb-gallery-screen {
+    width: 240px;
+    height: auto;
+  }
+
+  .mb-gallery-appicon {
+    top: 20px;
+    left: 20px;
+    width: 63px;
+    height: 63px;
+    filter: drop-shadow(0 13.483px 44.944px rgba(0, 0, 0, 0.16));
+  }
+}
+
+@media (min-width: 1200px) {
+  .mb-gallery-title {
+    grid-column: 2 / span 12;
+  }
+}
+
+@media (min-width: 1440px) {
+  .mb-gallery-title {
+    grid-column: 3 / span 12;
+  }
+}
+
+@media (max-width: 767px) {
+  .mb-gallery-title {
+    font-size: 32px;
+    line-height: 36px;
+    letter-spacing: 0;
+  }
+
+  .mb-gallery-glyph {
+    top: -2px;
+    width: 32px;
+    height: 32px;
+    margin-right: 12px;
+  }
+}
+
+/* the global rule shortens every animation, which would snap the ticker to
+   its end: the strip and its two glyphs simply stay still */
+@media (prefers-reduced-motion: reduce) {
+  .mb-gallery-track,
+  .mb-gallery-caret,
+  .mb-gallery-glyph {
+    animation: none;
+  }
+
+  .mb-gallery-caret {
+    opacity: 1;
   }
 }
 
@@ -2531,52 +2789,6 @@ svg {
   font-size: 14px;
   font-weight: 400;
   line-height: 22px;
-}
-
-/* estimator: the copy on the left, the calculator on a well */
-.mb-split {
-  display: grid;
-  grid-template-columns: 375px minmax(0, 1fr);
-  gap: 40px;
-  align-items: center;
-}
-
-.mb-split-copy {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 24px;
-}
-
-.mb-well {
-  padding: 24px;
-  border-radius: var(--radius-well);
-  background: var(--surface-secondary);
-}
-
-/* the well is the tray: its two panels stack as white cards on it */
-.mb-well .sm-calc-shell {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
-  padding: 0;
-  background: none;
-}
-
-.mb-well .sm-calc-inputs-card,
-.mb-well .sm-calc-results {
-  padding: 32px;
-  border-radius: var(--home-radius);
-  background: var(--canvas);
-}
-
-.mb-well .sm-calc-foot {
-  margin-top: 20px;
-  padding: 0;
-}
-
-/* the muted grey of the page sits at 4.42:1 on the well; this one clears 4.5:1 */
-.mb-well .sm-calc-disclaimer {
-  color: var(--secondary-strong);
 }
 
 /* families: one white card each on the tinted band */
@@ -2782,24 +2994,6 @@ svg {
 }
 
 @media (max-width: 1199px) {
-  .mb-split {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 80px;
-  }
-
-  .mb-split-copy {
-    align-items: center;
-    text-align: center;
-  }
-
-  .mb-split-copy .mb-title {
-    text-align: center;
-  }
-
-  .mb-split-copy .mb-sub {
-    text-align: center;
-  }
-
   .mb-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2848,15 +3042,6 @@ svg {
 
   .mb-story {
     aspect-ratio: 350 / 433;
-  }
-
-  .mb-well {
-    padding: 16px;
-  }
-
-  .mb-well .sm-calc-inputs-card,
-  .mb-well .sm-calc-results {
-    padding: 20px;
   }
 
   /* the tracking scene runs edge to edge, as the hero's sheet does */
