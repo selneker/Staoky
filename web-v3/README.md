@@ -25,7 +25,7 @@ content is Staoky's.
 
 | Route | Content |
 | --- | --- |
-| `/` | hero, comparison table, six features, price estimator, categories, order demo, final CTA, FAQ |
+| `/` | hero, game rail, six details, price estimator, game families, order demo, reviews, final CTA, FAQ |
 | `/games` | catalogue with family filter |
 | `/games/[code]` | one game, its packs, three-step explainer, other games, FAQ |
 | `/plans` | pricing: three plans, plan comparison table, break-even example, FAQ |
@@ -40,8 +40,8 @@ integration.
 ## The CTA
 
 Every button-shaped call to action (`.primary-pill`, plus the secondary
-`collection-mcp-guide` variant, the destructive `primary-pill--danger` variant and
-the order-scene CTA) uses the shadcnspace hero-01 button: a compact 40 px pill
+`collection-mcp-guide` variant and the destructive `primary-pill--danger`
+variant) uses the shadcnspace hero-01 button: a compact 40 px pill
 (38 px for the small contexts) with a circular badge holding an arrow. On hover the
 badge slides to the other end and turns 45°, the label slides the opposite way.
 The badge is drawn in CSS (`::after`) so the markup only carries the label; the
@@ -51,7 +51,7 @@ controls, the auth form and the account links share one language.
 
 ## Comparison table
 
-The home comparison follows the uiarc `comparison-table` block: ARIA table roles
+The plan comparison on `/plans` follows the uiarc `comparison-table` block: ARIA table roles
 over a CSS grid, a frosted header pinned at 80 px under the site header, a
 tinted band behind the Staoky column, four grouped sections, check / partial /
 dash marks with hidden text equivalents and a legend, a "Seulement les
@@ -104,6 +104,49 @@ and rebuilt with Staoky's tokens: `components/Hero.tsx` (a server component),
   mark, a 940 × 529 crop for a card. Measured on two covers, 411 KB → 133 KB
   and 153 KB → 78 KB. IGDB's `screenshot` renditions centre-crop to 16:9,
   where `t_1080p` keeps the whole artwork.
+
+## Home sections
+
+Measured on **mobbin.com** (2026-12-19, with Firecrawl and Playwright at 390 and
+1440 px) and rebuilt with Staoky's tokens in the `home` block of
+`app/globals.css`. Each content section is a full-width band (`.mb-band`, 20 px
+from the page edges, measured through `.homepage` as a query container) holding
+a 1045 px column (`.mb-wrap`). Vertical rhythm 160 px, 80 px below 768 px.
+
+- **Game logos** (`TrustedBrands.tsx`): the grey brand row directly under the
+  hero, on Mobbin's 80 px padding and 40 px label gap. The label is 14/20 px at
+  456 in `--secondary`; five 28 px marks sit on a 48 px gap from 1200 px, four
+  or three stay on 24 px marks below 768 px. The set turns every three seconds
+  (a 70 ms stagger, a 600 ms fade with a 20 px rise and a 4 px blur); it starts
+  after 500 ms in view and stays still under `prefers-reduced-motion`. The
+  marks are the games' real logos, served by `/api/brand-logo/[slug]`:
+  Brandfetch's Brand API is called from the Worker with `BRANDFETCH_API_KEY`,
+  the bytes are cached per isolate, and the strip greys them with a CSS filter.
+  If Brandfetch has no logo the game name is shown instead.
+- **Title**: 44/48 px, weight 625, −0.4 px (32/36 px, no tracking, below
+  768 px); the closing call is 60/60 px. Centre or left as on Mobbin, with no
+  tag or description under it.
+- **Six details** (`CraftGrid.tsx`): a 3 × 2 grid of tinted cards (radius 24,
+  padding 24): title, one 56 px icon, one line.
+- **Estimator** (`Estimator.tsx` unchanged in its logic): the copy on the left
+  (375 px), the calculator on a well (radius 32) with its two panels stacked as
+  white cards.
+- **Game families** (`CategoryTiles.tsx`): on the tinted band, white cards of
+  407/504 (radius 24, padding 40) with three marks, the family and its counts,
+  linking to `/games?genre=…`.
+- **Order tracking** (`OrderScene.tsx`): the scene and its chat on a well, as
+  the hero's sheet; edge to edge below 768 px.
+- **Reviews** (`Reviews.tsx`): one quoted review at 44/48 with its author at the
+  right, the others as white cards. With no stored review the band says so.
+- **Surfaces**: `--surface-secondary` (6 %), `--surface-tertiary` (8 %, the
+  `.ghost-pill` secondary action: 44 px, 16/600, no badge) and
+  `--surface-quaternary` (14 %, hover and an empty star), as measured on
+  Mobbin in light mode. The dark values (8 %, 12 %, 20 % white) are Staoky's,
+  not measured.
+- **Contrast**: every text pair measured by script at 1440 and 390 px passes
+  4.5:1 in both themes. The grey marks are one flat ink silhouette at 55 % on
+  white and 65 % white in the dark theme, so they keep the same weight as
+  Mobbin's #707070 logos.
 
 ## Navigation
 

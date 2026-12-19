@@ -10,10 +10,7 @@ export function Faq({ items, contact = true }: { items: Item[]; contact?: boolea
 
   return (
     <section className="mcp-section mcp-faq" id="faq">
-      <div className="mcp-centered-heading">
-        <span className="mcp-section-tag">Questions</span>
-        <h2>Questions fréquentes.</h2>
-      </div>
+      <h2 className="mb-title mb-title--section">Questions fréquentes.</h2>
 
       <div className="mcp-faq-list">
         {items.map((item, index) => {

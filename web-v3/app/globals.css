@@ -21,6 +21,14 @@
   --brand-blue-tint: color-mix(in srgb, #007aff 20%, #ffffff);
   --focus: #0285f7;
 
+  /* neutral washes and the home rhythm, measured on mobbin.com (2026-12-19) */
+  --surface-secondary: rgba(64, 64, 64, 0.06);
+  --surface-tertiary: rgba(64, 64, 64, 0.08);
+  --surface-quaternary: rgba(64, 64, 64, 0.14);
+  --home-gutter: 20px;
+  --home-pad: 160px;
+  --home-radius: 24px;
+
   /* type — official Geist family: sans for the UI, mono for identifiers,
      serif for the one editorial accent */
   --ui-font: var(--font-geist-sans), 'Geist Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -72,6 +80,9 @@
   --brand-blue: #83baff;
   --brand-blue-ink: #9cc8ff;
   --brand-blue-tint: #1b3550;
+  --surface-secondary: rgba(255, 255, 255, 0.08);
+  --surface-tertiary: rgba(255, 255, 255, 0.12);
+  --surface-quaternary: rgba(255, 255, 255, 0.2);
 }
 
 @media (max-width: 1440px) {
@@ -777,6 +788,8 @@ svg {
 /* ------------------------------ page shell ------------------------ */
 
 .homepage {
+  /* a query container: the home bands and the game rail measure the page from here */
+  container-type: inline-size;
   padding: 0 var(--page-gutter) 40px;
 }
 
@@ -1388,9 +1401,6 @@ svg {
   white-space: nowrap;
 }
 
-
-
-
 /* ------------------------------ section heading ------------------- */
 
 .mcp-centered-heading {
@@ -1878,64 +1888,6 @@ svg {
   }
 }
 
-/* ------------------------------ craft grid ------------------------ */
-
-.home-craft-tray {
-  padding: 8px;
-  border-radius: var(--radius-well);
-  background: var(--section-surface);
-}
-
-.home-craft-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 0;
-  padding: 0 20px;
-  border-radius: var(--radius-inner);
-  background: var(--canvas);
-  list-style: none;
-}
-
-.home-craft-feature {
-  position: relative;
-  display: grid;
-  align-content: start;
-  justify-items: center;
-  gap: 6px;
-  padding: 32px 24px;
-  text-align: center;
-}
-
-.home-craft-feature:nth-child(n + 4) {
-  border-top: 1px solid var(--border);
-}
-
-.home-craft-feature:not(:nth-child(3n + 1))::before {
-  content: '';
-  position: absolute;
-  inset: 24px auto 24px 0;
-  border-inline-start: 1px solid var(--border);
-}
-
-.home-craft-feature > .ui-icon {
-  margin-bottom: 8px;
-  color: var(--brand-blue);
-}
-
-.home-craft-feature h3 {
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 24px;
-}
-
-.home-craft-feature p {
-  max-width: 30ch;
-  color: var(--secondary-strong);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 22px;
-}
-
 /* ------------------------------ estimator ------------------------- */
 
 .sm-calc {
@@ -2242,124 +2194,573 @@ svg {
   text-underline-offset: 3px;
 }
 
-/* ------------------------------ category tiles -------------------- */
+/* ------------------------------ home ------------------------------ */
+/* The home sections follow mobbin.com's own home page (measured 2026-12-19 at
+   390 and 1440 px): full-width bands on a 1045 px column, a 44/48 title (32/36
+   on mobile), a 160 px vertical rhythm (80 px on mobile), 24 px cards on two
+   neutral washes. The colours and the font stay Staoky's tokens. */
 
-.sm-library-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
+.mb-band {
+  /* spans the page: 100cqw is .homepage's content box, so its own padding comes back */
+  width: calc(100cqw + (var(--page-gutter) - var(--home-gutter)) * 2);
+  margin-top: 0;
+  margin-left: calc((100% - (100cqw + (var(--page-gutter) - var(--home-gutter)) * 2)) / 2);
+  padding: var(--home-pad) 0;
 }
 
-.sm-library-tile {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  min-height: 330px;
-  padding: 12px 0 0;
-  border-radius: 28px;
-  background: var(--section-surface);
-  color: var(--ink);
+.mb-band--tint {
+  background: var(--surface-secondary);
+}
+
+/* Mobbin's 12 of 16 columns: 1045 px at 1440, 1255 px once its 1728 frame caps */
+.mb-wrap {
+  width: min(100%, calc((min(100vw, 1728px) - var(--home-gutter) * 2) * 0.732 + 20px));
+  margin: 0 auto;
+}
+
+.mb-title {
+  font-size: 44px;
+  font-weight: 625;
+  line-height: 48px;
+  letter-spacing: -0.4px;
   text-align: center;
-  overflow: hidden;
-  transition: background-color 0.18s;
 }
 
-.sm-library-tile:hover {
-  background: var(--card-hover);
-}
-
-.sm-category-logos {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  flex: 1;
-  padding: 16px 0 20px;
-  overflow: hidden;
-}
-
-.sm-logo-lane {
-  overflow: hidden;
-}
-
-.sm-logo-track {
-  display: flex;
-  width: max-content;
-  animation: sm-logo-scroll 46s linear infinite;
-}
-
-.sm-logo-track--reverse {
-  animation-direction: reverse;
-}
-
-.sm-logo-track:hover {
-  animation-play-state: paused;
-}
-
-@keyframes sm-logo-scroll {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(-50%);
-  }
-}
-
-.sm-logo-group {
-  display: flex;
-  gap: 32px;
-  padding-right: 32px;
-}
-
-.sm-category-logo {
-  width: 72px;
-  height: 72px;
-  flex: none;
-}
-
-.sm-category-mark {
-  display: grid;
-  place-items: center;
-  width: 72px;
-  height: 72px;
-  border-radius: 21px;
-  font-size: 19px;
-  font-weight: 500;
-  letter-spacing: -0.04em;
-}
-
-.sm-category-mark--img {
-  display: block;
-  object-fit: cover;
-  box-shadow: 0 1px 0 rgba(23, 24, 26, 0.08);
-}
-
-/* No supplier artwork for this game: a stamp in its initials, never a borrowed image. */
-.sm-category-mark--text {
-  background: var(--canvas);
-  color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--border);
-  text-transform: uppercase;
-  font-variant-numeric: tabular-nums;
-}
-
-.sm-library-tile-copy {
-  padding: 4px clamp(20px, 2.5vw, 28px) clamp(20px, 2.5vw, 28px);
+.mb-title--start {
   text-align: left;
 }
 
-.sm-library-tile-copy h3 {
-  margin: 0 0 2px;
-  font-size: 17px;
-  font-weight: 500;
-  line-height: 24px;
+.mb-title--quiet {
+  color: var(--secondary);
+}
+
+.mb-title--cta {
+  font-size: 60px;
+  line-height: 60px;
   letter-spacing: -0.6px;
 }
 
-.sm-library-tile-copy p {
-  max-width: 400px;
-  color: var(--secondary-strong);
+.mb-sub {
+  max-width: 620px;
+  margin: 32px auto 0;
+  color: var(--secondary);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 22px;
+  letter-spacing: 0;
+  text-align: center;
+}
+
+.mb-sub--start {
+  margin: 0;
+  text-align: left;
+}
+
+/* the secondary action, as Mobbin's "See plans": a wash, 44 px, no badge */
+.ghost-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 11px 20px;
+  border-radius: 999px;
+  background: var(--surface-tertiary);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+  letter-spacing: 0.2px;
+  transition: background-color 0.2s var(--ease);
+}
+
+.ghost-pill:hover {
+  background: var(--surface-quaternary);
+}
+
+.mb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 32px;
+}
+
+/* the grey game logos under the hero, as on Mobbin's "Trusted by teams and
+   agents at" row: 14 px label, 40 px gap, 28 px marks on a 48 px gap (24 px
+   marks on 24 px below 768 px). Only one set is visible; the next one waits in
+   the same grid cell. */
+.mb-trust {
+  width: calc(100cqw + (var(--page-gutter) - var(--home-gutter)) * 2);
+  margin-top: 0;
+  margin-left: calc((100% - (100cqw + (var(--page-gutter) - var(--home-gutter)) * 2)) / 2);
+  padding: 80px 0;
+}
+
+.homepage--landing > .mcp-page > section.mb-trust {
+  margin-top: 0;
+}
+
+.mb-trust-label {
+  margin: 0 0 40px;
+  color: var(--secondary);
   font-size: 14px;
-  line-height: 1.65;
+  font-weight: 456;
+  line-height: 20px;
+  text-align: center;
+}
+
+.mb-trust-stage {
+  display: grid;
+  place-items: center;
+  min-height: 28px;
+}
+
+.mb-trust-group {
+  display: flex;
+  grid-area: 1 / 1;
+  justify-content: center;
+  gap: 48px;
+  width: 100%;
+}
+
+.mb-trust-group > div {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  max-width: 164px;
+  min-width: 0;
+}
+
+.mb-trust-logo {
+  width: auto;
+  max-width: 100%;
+  height: 28px;
+  object-fit: contain;
+  filter: brightness(0);
+  opacity: 0.55;
+}
+
+:root[data-theme='dark'] .mb-trust-logo {
+  filter: brightness(0) invert(1);
+  opacity: 0.65;
+}
+
+/* the strip still reads if a brand is missing from Brandfetch */
+.mb-trust-word {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--secondary);
+  font-size: 20px;
+  font-weight: 625;
+  line-height: 28px;
+  letter-spacing: -0.2px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* the six details: one tinted card each, a title, an icon, one line */
+.mb-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 80px;
+}
+
+.mb-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  aspect-ratio: 335 / 330;
+  padding: 24px;
+  border-radius: var(--home-radius);
+  background: var(--surface-secondary);
+  text-align: center;
+}
+
+.mb-card h3 {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 24px;
+  letter-spacing: 0;
+}
+
+.mb-card-icon {
+  margin: auto;
+  color: var(--ink);
+}
+
+.mb-card p {
+  max-width: 26ch;
+  color: var(--secondary);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 22px;
+}
+
+/* estimator: the copy on the left, the calculator on a well */
+.mb-split {
+  display: grid;
+  grid-template-columns: 375px minmax(0, 1fr);
+  gap: 40px;
+  align-items: center;
+}
+
+.mb-split-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.mb-well {
+  padding: 24px;
+  border-radius: var(--radius-well);
+  background: var(--surface-secondary);
+}
+
+/* the well is the tray: its two panels stack as white cards on it */
+.mb-well .sm-calc-shell {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  padding: 0;
+  background: none;
+}
+
+.mb-well .sm-calc-inputs-card,
+.mb-well .sm-calc-results {
+  padding: 32px;
+  border-radius: var(--home-radius);
+  background: var(--canvas);
+}
+
+.mb-well .sm-calc-foot {
+  margin-top: 20px;
+  padding: 0;
+}
+
+/* the muted grey of the page sits at 4.42:1 on the well; this one clears 4.5:1 */
+.mb-well .sm-calc-disclaimer {
+  color: var(--secondary-strong);
+}
+
+/* families: one white card each on the tinted band */
+.mb-story-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 80px;
+}
+
+.mb-story {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  aspect-ratio: 407 / 504;
+  padding: 40px;
+  border-radius: var(--home-radius);
+  background: var(--canvas);
+  color: var(--ink);
+  transition: box-shadow 0.2s var(--ease);
+}
+
+.mb-story:hover {
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+.mb-story-marks {
+  display: flex;
+  gap: 8px;
+}
+
+.mb-story-marks img,
+.mb-mark {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  object-fit: cover;
+}
+
+.mb-mark {
+  display: grid;
+  place-items: center;
+  background: var(--surface-tertiary);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.mb-story-copy h3 {
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 26px;
+  letter-spacing: 0;
+}
+
+.mb-story-copy p {
+  margin-top: 4px;
+  color: var(--secondary);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 22px;
+}
+
+/* order tracking: the scene on a well, as the hero's sheet */
+.mb-showcase {
+  margin-top: 80px;
+  padding: 40px;
+  border-radius: var(--radius-well);
+  background: var(--surface-secondary);
+}
+
+.mb-showcase .sm-agent-layout {
+  padding: 20px;
+  border-radius: var(--home-radius);
+  background: var(--canvas);
+}
+
+.mb-showcase + .mb-actions {
+  margin-top: 40px;
+}
+
+/* reviews: one quoted, the rest as cards under it */
+.mb-quote {
+  display: grid;
+  grid-template-columns: minmax(0, 690px) auto;
+  align-items: end;
+  gap: 40px;
+  padding-top: 40px;
+  margin: 0;
+}
+
+.mb-quote-mark {
+  grid-column: 1 / -1;
+  width: 40px;
+  height: 40px;
+  fill: var(--ink);
+}
+
+.mb-quote blockquote {
+  margin: 0;
+}
+
+.mb-quote blockquote p {
+  font-size: 44px;
+  font-weight: 625;
+  line-height: 48px;
+  letter-spacing: -0.4px;
+}
+
+.mb-quote-author {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+}
+
+.mb-quote-author strong {
+  display: block;
+  font-weight: 500;
+}
+
+.mb-quote-author > span:last-child > span {
+  color: var(--secondary);
+}
+
+.mb-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--canvas);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.mb-quote-note {
+  color: var(--secondary);
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.mb-review-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 80px;
+}
+
+.mb-review {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  border-radius: var(--home-radius);
+  background: var(--canvas);
+}
+
+.mb-review p {
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 24px;
+  letter-spacing: 0;
+}
+
+.mb-review > span:last-child {
+  color: var(--secondary);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.review-stars {
+  display: inline-flex;
+  gap: 2px;
+  color: var(--ink);
+}
+
+.review-stars svg {
+  width: 16px;
+  height: 16px;
+  fill: var(--surface-quaternary);
+}
+
+.review-stars svg[data-on] {
+  fill: currentColor;
+}
+
+.mb-cta {
+  text-align: center;
+}
+
+/* the FAQ closes the page on the same rhythm, without its own band */
+.mb-band + .mcp-faq {
+  margin-top: 0;
+  padding: 0 0 var(--home-pad);
+}
+
+.mb-band + .mcp-faq .mb-title {
+  margin-bottom: 40px;
+}
+
+@media (max-width: 1199px) {
+  .mb-split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 80px;
+  }
+
+  .mb-split-copy {
+    align-items: center;
+    text-align: center;
+  }
+
+  .mb-split-copy .mb-title {
+    text-align: center;
+  }
+
+  .mb-split-copy .mb-sub {
+    text-align: center;
+  }
+
+  .mb-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  :root {
+    --home-pad: 80px;
+  }
+
+  .mb-title,
+  .mb-title--cta,
+  .mb-quote blockquote p {
+    font-size: 32px;
+    line-height: 36px;
+    letter-spacing: 0;
+  }
+
+  .mb-trust-group {
+    gap: 24px;
+  }
+
+  .mb-trust-stage {
+    min-height: 24px;
+  }
+
+  .mb-trust-logo {
+    height: 24px;
+  }
+
+  .mb-trust-word {
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .mb-grid,
+  .mb-story-grid,
+  .mb-review-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mb-card,
+  .mb-story {
+    padding: 24px;
+  }
+
+  .mb-story {
+    aspect-ratio: 350 / 433;
+  }
+
+  .mb-well {
+    padding: 16px;
+  }
+
+  .mb-well .sm-calc-inputs-card,
+  .mb-well .sm-calc-results {
+    padding: 20px;
+  }
+
+  /* the tracking scene runs edge to edge, as the hero's sheet does */
+  .mb-showcase {
+    margin-inline: calc(var(--home-gutter) * -1);
+    padding: 24px 0 0 var(--home-gutter);
+    border-radius: 0;
+  }
+
+  .mb-showcase .sm-agent-layout {
+    padding: 12px;
+    border-radius: 16px 0 0;
+  }
+
+  .mb-showcase .sm-agent-scene,
+  .mb-showcase .sm-agent-chat {
+    padding: 12px;
+  }
+
+  .mb-showcase .scene-body {
+    padding: 16px;
+  }
+
+  .mb-quote {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+  }
+
+  .mb-quote-author {
+    justify-self: end;
+  }
+
+  .mb-wrap {
+    width: 100%;
+  }
+
+  .mb-band + .mcp-faq .mb-title {
+    font-size: 28px;
+    line-height: 32px;
+  }
 }
 
 /* ------------------------------ order scene ----------------------- */
@@ -2518,35 +2919,6 @@ svg {
   font-weight: 500;
 }
 
-.sm-agent-scene-bottom {
-  display: flex;
-  align-items: flex-end;
-  gap: 20px;
-  padding: 0 12px 12px;
-}
-
-.sm-agent-scene-bottom h3 {
-  font-size: 17px;
-  font-weight: 500;
-  line-height: 24px;
-  letter-spacing: -0.6px;
-}
-
-.sm-agent-scene-bottom p {
-  max-width: 400px;
-  margin-top: 8px;
-  color: var(--secondary-strong);
-  font-size: 14px;
-  line-height: 1.65;
-}
-
-.scene-cta {
-  --cta-h: var(--pill-h-sm);
-  --cta-icon: 14px;
-  margin-left: auto;
-  font-size: var(--pill-font-size);
-}
-
 .sm-agent-chat {
   position: sticky;
   top: 96px;
@@ -2652,98 +3024,6 @@ svg {
   color: var(--muted);
   font-size: 10px;
   text-align: center;
-}
-
-/* ------------------------------ final cta ------------------------- */
-
-.mcp-final-cta {
-  text-align: center;
-}
-
-.mcp-final-cta .mcp-centered-heading {
-  margin-bottom: 24px;
-}
-
-.mcp-final-cta > .primary-pill {
-  --cta-h: var(--pill-h);
-}
-
-.agent-orbit {
-  width: 100%;
-  max-width: 560px;
-  margin: 28px auto 0;
-}
-
-.agent-orbit-diagram {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 28px;
-}
-
-.agent-orbit-lines {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  color: var(--ink);
-  pointer-events: none;
-}
-
-.agent-orbit-hub {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 16px;
-  background: var(--canvas);
-  box-shadow: 0 0 0 1px var(--border);
-  color: var(--ink);
-}
-
-.agent-orbit-clients {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  justify-content: space-between;
-  width: 100%;
-}
-
-.agent-orbit-client {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  width: 88px;
-  color: var(--secondary);
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.agent-orbit-badge {
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 14px;
-  background: var(--section-surface);
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-}
-
-.agent-orbit-caption {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  margin-top: 20px;
-  color: var(--muted);
-  font-size: 12px;
 }
 
 /* ------------------------------ faq ------------------------------- */
@@ -3716,25 +3996,6 @@ svg {
 /* ------------------------------ responsive ------------------------ */
 
 @media (max-width: 1100px) {
-  .home-craft-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .home-craft-feature:nth-child(n + 3) {
-    border-top: 1px solid var(--border);
-  }
-
-  .home-craft-feature:nth-child(3n + 1)::before {
-    display: none;
-  }
-
-  .home-craft-feature:nth-child(2n + 2)::before {
-    content: '';
-    position: absolute;
-    inset: 24px auto 24px 0;
-    border-inline-start: 1px solid var(--border);
-  }
-
   .sm-agent-layout {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -3755,24 +4016,7 @@ svg {
   }
 }
 
-
-
 @media (max-width: 900px) {
-  .sm-library-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .agent-orbit-client {
-    width: 62px;
-    font-size: 11px;
-  }
-
-  .agent-orbit-badge {
-    width: 48px;
-    height: 48px;
-    font-size: 12px;
-  }
-
   .scene-summary {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
@@ -3789,7 +4033,6 @@ svg {
   .homepage {
     padding-bottom: 24px;
   }
-
 
   .game-detail-art {
     aspect-ratio: 4 / 3;
@@ -3808,30 +4051,11 @@ svg {
     max-width: 42vw;
   }
 
-  .sm-agent-scene-bottom {
-    flex-direction: column;
-    align-items: flex-start;
-    padding: 0 4px 8px;
-  }
-
-  .scene-cta {
-    margin-left: 0;
-  }
-
   .game-grid,
   .pack-grid,
   .plan-grid,
-  .account-grid,
-  .home-craft-grid {
+  .account-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .home-craft-feature::before {
-    display: none !important;
-  }
-
-  .home-craft-feature:nth-child(n + 2) {
-    border-top: 1px solid var(--border);
   }
 
   .sm-calc-inputs-card,
@@ -3866,20 +4090,6 @@ svg {
 }
 
 @media (max-width: 480px) {
-  .agent-orbit-clients {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 20px 8px;
-  }
-
-  .agent-orbit-lines {
-    display: none;
-  }
-
-  .agent-orbit-client {
-    width: auto;
-  }
-
   .sm-footer-navigation {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 28px 24px;
@@ -3915,10 +4125,6 @@ svg {
     scroll-behavior: auto !important;
   }
 
-  .sm-logo-track {
-    animation: none !important;
-  }
-
   .hero-line,
   .hero-lead,
   .hero-actions,
@@ -3931,26 +4137,6 @@ svg {
 }
 
 /* ------------------------------ detail pages ---------------------- */
-
-.home-section-link {
-  display: flex;
-  justify-content: center;
-  margin-top: 18px;
-  font-size: 13px;
-  color: var(--secondary);
-}
-
-.home-section-link a {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-weight: 500;
-  color: var(--ink);
-}
-
-.home-section-link a:hover {
-  opacity: 0.7;
-}
 
 .game-breadcrumb {
   align-self: flex-start;
@@ -4681,61 +4867,6 @@ svg {
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-
-.review-list {
-  display: grid;
-  gap: 16px;
-  margin: 24px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.review-item {
-  padding: 18px 20px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-}
-
-.review-item-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-.review-stars {
-  display: inline-flex;
-  gap: 2px;
-}
-
-.review-stars svg {
-  width: 14px;
-  height: 14px;
-}
-
-.review-stars path {
-  fill: var(--star-empty);
-}
-
-.review-stars svg[data-on] path {
-  fill: var(--ink);
-}
-
-.review-item-meta {
-  color: var(--secondary);
-  font-size: var(--ui-label-size);
-}
-
-.review-item-comment {
-  margin: 10px 0 0;
-  font-size: var(--ui-text-size);
-  line-height: var(--ui-text-leading);
-}
-
-.review-empty {
-  margin: 20px 0 0;
-  color: var(--secondary);
 }
 
 /* ------------------------------ auth ------------------------------ */

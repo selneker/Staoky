@@ -54,18 +54,6 @@ export function OrderScene() {
           </div>
         </div>
 
-        <div className="sm-agent-scene-bottom">
-          <div>
-            <h3>Tout est vérifié avant l’envoi.</h3>
-            <p>
-              Identifiant de jeu, serveur et montant sont contrôlés une dernière fois, puis le pack
-              part. La page de suivi se met à jour seule.
-            </p>
-          </div>
-          <Link className="primary-pill scene-cta" href="/orders/ST-4821">
-            <span>Voir une commande</span>
-          </Link>
-        </div>
       </div>
 
       <aside className="sm-agent-chat">

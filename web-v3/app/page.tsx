@@ -1,8 +1,6 @@
 import Link from 'next/link';
-import { ArrowUpRight } from '@/components/icons';
 import { Hero } from '@/components/Hero';
-import { SectionHeading } from '@/components/SectionHeading';
-import { ComparisonTable } from '@/components/ComparisonTable';
+import { TrustedBrands } from '@/components/TrustedBrands';
 import { CraftGrid } from '@/components/CraftGrid';
 import { Estimator } from '@/components/Estimator';
 import { CategoryTiles } from '@/components/CategoryTiles';
@@ -22,6 +20,9 @@ import {
 import { number } from '@/lib/format';
 import { faqs } from '@/data/catalog';
 
+/** The hero sheet lists ten games. */
+const HERO_GAMES = 10;
+
 export default async function HomePage() {
   // The rating and the reviews come from stored rows; with none, the section says so.
   const result = await apiPublic<{ summary: ReviewSummary; reviews: PublicReview[] }>('/v1/reviews?limit=6');
@@ -34,11 +35,11 @@ export default async function HomePage() {
   const artwork: ArtworkMap = catalogue.ok ? (catalogue.data.artwork ?? {}) : {};
   const gameCount = genres.reduce((total, genre) => total + genre.gameCount, 0);
   const packCount = genres.reduce((total, genre) => total + genre.productCount, 0);
-  // Only genres full enough to fill the marquee without repeating a game.
+  // Only genres full enough to fill three marks get a card.
   const homepageGenres = genres.filter((genre) => genre.meetsThreshold);
-  // The first ten games fill the hero: its marks and its showcase. Both take the
-  // IGDB rendition sized for their slot, not the full 1080p picture.
-  const heroGames = genres
+  // Every game the API lists with its artwork: the IGDB rendition sized for a
+  // card, not the full 1080p picture.
+  const games = genres
     .flatMap((genre) =>
       genre.games.flatMap((game) => {
         const cover = coverFor(game.slug, artwork[game.slug]);
@@ -56,62 +57,66 @@ export default async function HomePage() {
           : [];
       }),
     )
-    .slice(0, 10);
+    .filter((game, index, all) => all.findIndex((other) => other.slug === game.slug) === index);
 
   return (
     <>
-      <Hero games={heroGames} gameCount={gameCount} packCount={packCount} />
+      <Hero games={games.slice(0, HERO_GAMES)} gameCount={gameCount} packCount={packCount} />
 
-      <section className="mcp-section" id="comment">
-        <ComparisonTable />
+      <TrustedBrands />
+
+      <section className="mb-band" id="paiement">
+        <div className="mb-wrap">
+          <h2 className="mb-title">Six détails qui font la différence.</h2>
+          <CraftGrid />
+        </div>
       </section>
 
-      <section className="mcp-section" id="paiement">
-        <SectionHeading
-          tag="La boutique"
-          title="Six détails qui font la différence."
-          description="Pas de frais cachés, pas de capture d’écran perdue, pas d’identifiant recopié de travers."
-        />
-        <CraftGrid />
+      <section className="mb-band" id="tarifs">
+        <div className="mb-wrap mb-split">
+          <div className="mb-split-copy">
+            <h2 className="mb-title mb-title--start">Le total avant de payer.</h2>
+            <p className="mb-sub mb-sub--start">Le montant débité, remise comprise.</p>
+            <Link className="ghost-pill" href="/plans">
+              Voir les abonnements
+            </Link>
+          </div>
+          <div className="mb-well">
+            <Estimator />
+          </div>
+        </div>
       </section>
 
-      <section className="mcp-section" id="tarifs">
-        <SectionHeading
-          tag="Estimation"
-          title="Le total avant de payer."
-          description="Déplacez les curseurs : le montant débité par l’opérateur s’affiche à droite, remise comprise."
-        />
-        <Estimator />
+      <section className="mb-band mb-band--tint" id="catalogue">
+        <div className="mb-wrap">
+          <h2 className="mb-title">Parcourir par famille de jeu.</h2>
+          <p className="mb-sub">
+            {gameCount} jeux · {number(packCount)} packs
+          </p>
+          <div className="mb-actions">
+            <Link className="ghost-pill" href="/games">
+              Tous les jeux
+            </Link>
+          </div>
+          <CategoryTiles genres={homepageGenres} artwork={artwork} />
+        </div>
       </section>
 
-      <section className="mcp-section" id="catalogue">
-        <SectionHeading
-          tag="Catalogue"
-          title="Parcourir par famille de jeu."
-          description={
-            genres.length > 0
-              ? `${gameCount} jeux, ${number(packCount)} packs : chaque fiche indique le serveur, le délai et le prix en ariary.`
-              : 'Le catalogue est momentanément indisponible.'
-          }
-        />
-        <CategoryTiles genres={homepageGenres} artwork={artwork} />
+      <section className="mb-band" id="suivi">
+        <div className="mb-wrap">
+          <h2 className="mb-title">Une commande, une page.</h2>
+          <div className="mb-showcase">
+            <OrderScene />
+          </div>
+          <div className="mb-actions">
+            <Link className="ghost-pill" href="/orders/ST-4821">
+              Voir une commande
+            </Link>
+          </div>
+        </div>
       </section>
 
-      <section className="mcp-section" id="suivi">
-        <SectionHeading
-          tag="Suivi"
-          title="Une commande, une page."
-          description="De la confirmation du paiement à l’arrivée du pack, chaque étape reste lisible."
-        />
-        <OrderScene />
-        <p className="home-section-link">
-          <Link href="/orders/ST-4821">
-            Ouvrir une commande complète <ArrowUpRight size={12} />
-          </Link>
-        </p>
-      </section>
-
-      <Reviews reviews={reviews} summary={summary} />
+      <Reviews reviews={reviews} />
 
       <FinalCta />
 

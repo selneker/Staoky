@@ -1,5 +1,3 @@
-import { SectionHeading } from '@/components/SectionHeading';
-
 export interface PublicReview {
   id: string;
   rating: number;
@@ -26,42 +24,71 @@ function Stars({ rating }: { rating: number }) {
   );
 }
 
+function QuoteMark() {
+  return (
+    <svg className="mb-quote-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z" />
+      <path d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z" />
+    </svg>
+  );
+}
+
 const day = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
 
-/**
- * Real reviews only. Without a single stored review the section says so instead of
- * inventing a rating: the demonstration numbers that used to sit here are gone.
- */
-export function Reviews({ reviews, summary }: { reviews: PublicReview[]; summary: ReviewSummary }) {
-  return (
-    <section className="mcp-section" id="avis">
-      <SectionHeading
-        tag="Avis"
-        title={summary.count > 0 ? 'Ce que disent les joueurs.' : 'Les premiers avis arrivent.'}
-        description={
-          summary.count > 0
-            ? `${summary.average?.toString().replace('.', ',')} sur 5 en moyenne, sur ${summary.count} avis vérifié${summary.count > 1 ? 's' : ''} — un avis par jeu, publié après une recharge livrée.`
-            : 'Un avis est publié après une recharge livrée, jamais avant. Cette page se remplit d’elle-même.'
-        }
-      />
+/** A review without a comment still says what it rated. */
+const line = (review: PublicReview) => review.comment ?? `${review.rating}/5 sur ${review.game.name}`;
 
-      {reviews.length > 0 ? (
-        <ul className="review-list">
-          {reviews.map((review) => (
-            <li key={review.id} className="review-item">
-              <div className="review-item-head">
-                <Stars rating={review.rating} />
-                <span className="review-item-meta">
-                  {review.author} · {review.game.name} · <time dateTime={review.createdAt}>{day.format(new Date(review.createdAt))}</time>
+/**
+ * Real reviews only, laid out as one quoted review over the others. Without a
+ * single stored review the section says so instead of inventing a rating.
+ */
+export function Reviews({ reviews }: { reviews: PublicReview[] }) {
+  // The quoted one is the first review that wrote something.
+  const quote = reviews.find((review) => review.comment !== null) ?? reviews[0];
+  const others = reviews.filter((review) => review !== quote);
+
+  return (
+    <section className="mb-band mb-band--tint" id="avis">
+      <div className="mb-wrap">
+        <figure className="mb-quote">
+          <QuoteMark />
+          <blockquote>
+            <p>{quote ? line(quote) : 'Les premiers avis arrivent.'}</p>
+          </blockquote>
+          <figcaption className="mb-quote-author">
+            {quote ? (
+              <>
+                <span className="mb-avatar" aria-hidden="true">
+                  {quote.author.slice(0, 1).toUpperCase()}
                 </span>
-              </div>
-              {review.comment !== null ? <p className="review-item-comment">{review.comment}</p> : null}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="review-empty">Aucun avis publié pour l’instant.</p>
-      )}
+                <span>
+                  <strong>{quote.author}</strong>
+                  <span>
+                    {quote.game.name} · {quote.rating}/5 ·{' '}
+                    <time dateTime={quote.createdAt}>{day.format(new Date(quote.createdAt))}</time>
+                  </span>
+                </span>
+              </>
+            ) : (
+              <span className="mb-quote-note">Un avis est publié après une recharge livrée.</span>
+            )}
+          </figcaption>
+        </figure>
+
+        {others.length > 0 ? (
+          <ul className="mb-review-grid">
+            {others.map((review) => (
+              <li className="mb-review" key={review.id}>
+                <Stars rating={review.rating} />
+                <p>{line(review)}</p>
+                <span>
+                  {review.author} · {review.game.name}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
     </section>
   );
 }

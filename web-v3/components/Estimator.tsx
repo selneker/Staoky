@@ -112,10 +112,7 @@ export function Estimator() {
                 onChange={setDiscount}
               />
             </div>
-            <p className="sm-calc-card-note">
-              Le total ci-contre est celui débité par l’opérateur. Aucun frais n’est ajouté après la
-              confirmation, et la remise s’applique avant le paiement.
-            </p>
+            <p className="sm-calc-card-note">Le total débité par l’opérateur, remise comprise.</p>
           </div>
         </div>
 
