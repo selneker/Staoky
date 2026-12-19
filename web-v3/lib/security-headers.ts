@@ -30,7 +30,8 @@ export function contentSecurityPolicy({ isDevelopment, apiUrl }: SecurityHeaderO
     // React attaches handlers with addEventListener; no inline handler attributes.
     "script-src-attr 'none'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    // Resolved game artwork lives on IGDB's image CDN; the rest is local.
+    "img-src 'self' data: blob: https://images.igdb.com",
     "font-src 'self'",
     `connect-src 'self' ${apiOrigin}`,
     "media-src 'self'",

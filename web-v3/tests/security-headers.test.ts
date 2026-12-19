@@ -23,6 +23,7 @@ describe('storefront security headers', () => {
     expect(csp).toContain("base-uri 'self'");
     expect(csp).toContain("form-action 'self'");
     expect(csp).toContain("connect-src 'self' https://api.staoky.fondeo.store");
+    expect(csp).toContain("img-src 'self' data: blob: https://images.igdb.com");
     expect(csp).toContain('upgrade-insecure-requests');
     expect(csp).not.toContain('unsafe-eval');
   });

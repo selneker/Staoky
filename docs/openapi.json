@@ -771,6 +771,11 @@
                               "items": {
                                 "type": "object",
                                 "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "description": "The edition `games.id`, sent as `gameId` when ordering"
+                                  },
                                   "code": {
                                     "type": "string"
                                   },

@@ -304,6 +304,7 @@ export function buildOpenApiDocument(publicBaseUrl = 'https://api.staoky.fondeo.
                         items: {
                           type: 'object',
                           properties: {
+                            id: { type: 'string', format: 'uuid', description: 'The edition `games.id`, sent as `gameId` when ordering' },
                             code: { type: 'string' },
                             name: { type: 'string' },
                             regionLabel: { type: 'string', description: 'Region name, or the supplier label when no mapping is reliable' },

@@ -139,6 +139,11 @@ Membership checkout rules:
   original-request binding for arbitrary fields would need a stored request
   hash migration (not part of Phase 0).
 
+`GET /v1/games/{code}` returns `editions[]`. Each edition carries `id` — the
+`gameId` to send when ordering a regional game — and its `products[]`; each
+product carries `requirements[]`, the supplier fields (server, zone, …) the
+checkout form must collect. Both are additive fields; older clients ignore them.
+
 Authentication: the browser sends the `HttpOnly` cookie automatically (use
 `credentials: "include"`). Non-browser clients may send the same session value
 as `Authorization: Bearer <token>`. `POST /v1/auth/session/rotate` rotates the

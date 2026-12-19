@@ -280,6 +280,8 @@ export interface EditionProduct {
   kind: ProductKind;
   priceMga: number;
   inStock: boolean;
+  /** Supplier fields the pack needs (server, zone, …), normalized for the checkout form. */
+  requirements: SupplierRequirement[];
 }
 
 /**
@@ -288,6 +290,8 @@ export interface EditionProduct {
  * no request runs per selection.
  */
 export interface GameEdition {
+  /** The edition's `games.id`: what `createOrder` checks as `gameId`. */
+  id: string;
   code: string;
   name: string;
   /** Display name: the region alone when the mapping is reliable, else the supplier label. */
@@ -318,6 +322,7 @@ async function loadEditions(
 ): Promise<GameEdition[]> {
   const rows = await ctx.db
     .select({
+      gameId: games.id,
       code: games.code,
       name: games.name,
       regionNote: games.regionNote,
@@ -327,6 +332,7 @@ async function loadEditions(
       kind: gameProducts.kind,
       priceMga: gameProducts.priceMga,
       inStock: gameProducts.inStock,
+      requirements: gameProducts.requirements,
     })
     .from(games)
     .leftJoin(gameProducts, and(eq(gameProducts.gameId, games.id), eq(gameProducts.isActive, true)))
@@ -343,6 +349,7 @@ async function loadEditions(
     const edition =
       byCode.get(row.code) ??
       ({
+        id: row.gameId,
         code: row.code,
         name: row.name,
         regionLabel: regionLabel(row.name),
@@ -359,6 +366,7 @@ async function loadEditions(
         kind: row.kind as ProductKind,
         priceMga: row.priceMga,
         inStock: row.inStock,
+        requirements: requirementsOf(row.requirements),
       });
     }
     byCode.set(row.code, edition);

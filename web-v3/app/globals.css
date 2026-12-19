@@ -847,119 +847,166 @@ svg {
 }
 
 /* ------------------------------ hero ------------------------------ */
-/* Structure from shadcnspace hero-01: one centred column, a soft blue-to-amber
-   glow behind it, the CTA beside the proof row, then a hairline strip with the
-   catalogue marks. */
+/* Structure measured on mobbin.com (2026-12-18, at 390 / 768 / 1024 / 1440 /
+   1920 px): a centred column of explicit title lines, each with a game mark
+   turning inside it, a two-line subtitle, a row of pills, then a sheet on a
+   tinted well. The rhythm and the motion are Mobbin's; the colours are
+   Staoky's tokens. The header and the page padding already take 104 px above
+   the hero, so the top offsets are Mobbin's minus 104. */
 
 .hero {
-  position: relative;
-  isolation: isolate;
-  padding: clamp(28px, 4vw, 56px) 0 clamp(8px, 2vw, 24px);
+  /* the longest title line, in em: below 768 px the size follows the column */
+  --hero-title-fit: 11.9;
+  --hero-title-size: 80px;
+  --hero-title-tracking: -0.02em;
+  --hero-heading-gap: 40px;
+  --hero-cta-top: 64px;
+  /* Mobbin's hero without its top padding: the showcase starts where Mobbin's does
+     whatever the text height */
+  --hero-body-min: min(760px, calc(100svh - 324px));
+  --hero-icon: 0.85em;
+  --hero-icon-drop: 0.075em;
+  --hero-icon-gap: 0.2em;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  padding: 96px 0 0;
   text-align: center;
-}
-
-.hero-glow {
-  position: absolute;
-  top: clamp(48px, 7vw, 96px);
-  left: -6%;
-  right: -6%;
-  height: min(420px, 60%);
-  z-index: -1;
-  border-radius: 999px;
-  background: linear-gradient(
-    to right,
-    var(--hero-glow-start),
-    var(--canvas) 50%,
-    var(--hero-glow-end)
-  );
-  filter: blur(64px);
-  pointer-events: none;
-}
-
-:root {
-  --hero-glow-start: #dcefff;
-  --hero-glow-end: #fdf0d5;
-}
-
-:root[data-theme='dark'] {
-  --hero-glow-start: #16232e;
-  --hero-glow-end: #2a2118;
 }
 
 .hero-body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  max-width: 1024px;
-  margin: 0 auto;
+  justify-content: center;
+  min-height: var(--hero-body-min);
+  padding-bottom: 80px;
+  container-type: inline-size;
 }
 
 .hero-title {
-  max-width: 100%;
+  display: flex;
+  flex-direction: column;
   margin: 0;
-  font-size: clamp(34px, 4.2vw, 56px);
-  font-weight: 400;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-  text-wrap: balance;
+  font-family: var(--ui-font);
+  font-size: var(--hero-title-size);
+  /* Mobbin sets 652 in Saans, a 10 px stem at 80 px; Geist draws that stem at 625 */
+  font-weight: 625;
+  line-height: 1;
+  letter-spacing: var(--hero-title-tracking);
 }
 
-.hero-title em {
-  font-family: inherit;
-  font-style: italic;
-  font-weight: 400;
-  letter-spacing: inherit;
+.hero-line {
+  display: block;
+  animation: hero-line-in 500ms ease both;
+}
+
+.hero-line:nth-child(2) {
+  animation-delay: 60ms;
+}
+
+/* the mark inside a title line, between two real word spaces so the heading
+   still reads "Rechargez vos jeux": the margin trims each space (0.23em in
+   Geist at this tracking) down to Mobbin's 0.2em gap, and the mark hangs
+   below the baseline the way a descender does */
+.hero-glyph {
+  position: relative;
+  display: inline-block;
+  width: var(--hero-icon);
+  height: 0;
+  margin-inline: calc(var(--hero-icon-gap) - 0.23em);
+  cursor: pointer;
+  animation: hero-glyph-open 260ms cubic-bezier(0.16, 1, 0.3, 1) 1400ms both;
+}
+
+.hero-glyph-inner {
+  position: absolute;
+  left: 50%;
+  bottom: calc(-1 * var(--hero-icon-drop));
+  width: var(--hero-icon);
+  height: var(--hero-icon);
+  transform: translateX(-50%);
+  animation: hero-glyph-in 440ms ease-out 1490ms both;
+}
+
+.hero-line:nth-child(2) .hero-glyph {
+  animation-delay: 1460ms;
+}
+
+.hero-line:nth-child(2) .hero-glyph-inner {
+  animation-delay: 1550ms;
+}
+
+.hero-glyph-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 30%;
+  opacity: 0;
+  filter: blur(7px);
+  transform: scale(0.78);
+  transition:
+    opacity 0.45s ease-out,
+    filter 0.45s ease-out,
+    transform 0.45s ease-out;
+}
+
+.hero-glyph-layer[data-active] {
+  opacity: 1;
+  filter: blur(0);
+  transform: none;
+}
+
+.hero-glyph-layer img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* the hairline an app icon carries, so a pale mark keeps its edge */
+.hero-glyph-layer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 30%;
+  box-shadow: inset 0 0 0 0.5px var(--border);
+  pointer-events: none;
 }
 
 .hero-lead {
-  max-width: 672px;
-  margin: clamp(16px, 2vw, 24px) auto 0;
-  color: var(--secondary-strong);
-  font-size: 16px;
-  line-height: 24px;
-  text-wrap: pretty;
+  margin: var(--hero-heading-gap) 0 0;
+  color: var(--secondary);
+  font-size: 20px;
+  font-weight: 440;
+  line-height: 26px;
+  letter-spacing: 0;
+  text-wrap: balance;
+  animation: hero-support-in 500ms ease 180ms both;
 }
 
 .hero-actions {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 24px;
-  margin-top: clamp(24px, 3vw, 36px);
+  justify-content: center;
+  gap: 8px 16px;
+  margin-top: var(--hero-cta-top);
+  animation: hero-support-in 500ms ease 180ms both;
 }
 
 .hero-cta {
-  --cta-h: var(--pill-h);
+  --cta-h: 44px;
   --cta-icon: 16px;
-  font-size: 14px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+  letter-spacing: 0.2px;
 }
 
 .hero-proof {
   display: flex;
   align-items: center;
   gap: 20px;
-}
-
-.hero-avatars {
-  display: flex;
-  align-items: center;
-}
-
-.hero-avatars li {
-  width: 40px;
-  height: 40px;
-  margin-right: -8px;
-  border-radius: 50%;
-  border: 2px solid var(--canvas);
-  overflow: hidden;
-  background: var(--section-surface);
-  box-shadow: 0 0 0 1px var(--border);
-}
-
-.hero-avatars img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
 }
 
 .hero-rating {
@@ -989,119 +1036,236 @@ svg {
   line-height: 18px;
 }
 
-.hero-strip {
-  max-width: var(--container);
-  margin: clamp(48px, 7vw, 88px) auto 0;
+/* the showcase: the catalogue on a sheet, the sheet on a tinted well */
+.hero-well {
+  /* a grid item: without this the rail's content would widen the column */
+  min-width: 0;
+  padding: 40px 40px 0;
+  border-radius: var(--radius-well) var(--radius-well) 0 0;
+  background: var(--section-surface);
+  animation: hero-sheet-in 800ms ease 1350ms both;
 }
 
-.hero-strip-label {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
+.hero-sheet {
+  overflow: hidden;
+  border-radius: var(--radius-tile) var(--radius-tile) 0 0;
+  background: var(--canvas);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.04);
+  animation: hero-sheet-in 800ms ease 700ms both;
+}
+
+.hero-sheet-label {
+  padding: 24px 24px 0;
   color: var(--secondary);
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+}
+
+.hero-games {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 24px 16px;
+  padding: 16px 24px 32px;
+}
+
+.hero-game {
+  display: block;
+  text-align: left;
+}
+
+.hero-game-art {
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--section-surface);
+}
+
+.hero-game-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.5s var(--ease);
+}
+
+.hero-game:hover .hero-game-art img {
+  transform: scale(1.04);
+}
+
+.hero-game-name,
+.hero-game-genre {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hero-game-name {
+  margin-top: 10px;
   font-size: 14px;
+  font-weight: 500;
   line-height: 20px;
 }
 
-.hero-rule {
-  height: 1px;
-  flex: 0 1 160px;
-  background: linear-gradient(to left, var(--border-strong), transparent);
+.hero-game-genre {
+  color: var(--secondary);
+  font-size: 13px;
+  line-height: 18px;
 }
 
-.hero-rule:last-child {
-  background: linear-gradient(to right, var(--border-strong), transparent);
-}
-
-.hero-marquee-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-top: 24px;
-}
-
-.hero-marquee {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
-}
-
-.hero-marquee-track {
-  display: flex;
-  width: max-content;
-  animation: hero-marquee-scroll 64s linear infinite;
-}
-
-.hero-marquee-track[data-paused] {
-  animation-play-state: paused;
-}
-
-/* keyboard focus inside the strip holds the row still */
-.hero-marquee:focus-within .hero-marquee-track {
-  animation-play-state: paused;
-}
-
-@keyframes hero-marquee-scroll {
+@keyframes hero-line-in {
   from {
-    transform: translateX(0);
+    opacity: 0;
+    transform: translateY(20px);
+    filter: blur(8px);
   }
   to {
-    transform: translateX(-50%);
+    opacity: 1;
+    transform: none;
+    filter: none;
   }
 }
 
-.hero-marquee-group {
-  display: flex;
-  align-items: center;
-  gap: 38px;
-  padding-right: 38px;
+@keyframes hero-support-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+    filter: blur(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
 }
 
-.hero-marquee-group a {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--ink);
-  font-size: 18px;
-  font-weight: 500;
-  line-height: 24px;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  transition: opacity 0.16s;
+@keyframes hero-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+    filter: blur(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
 }
 
-.hero-marquee-group a:hover {
-  opacity: 0.62;
+@keyframes hero-glyph-open {
+  from {
+    width: 0.194em;
+  }
+  to {
+    width: var(--hero-icon);
+  }
 }
 
-.hero-marquee-group img {
-  width: 48px;
-  height: 48px;
-  border-radius: 13px;
-  object-fit: cover;
+@keyframes hero-glyph-in {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.72);
+    filter: blur(7px);
+  }
+  45% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.02);
+    filter: blur(0);
+  }
+  68% {
+    transform: translateX(-50%) scale(0.995);
+  }
+  85% {
+    transform: translateX(-50%) scale(1.001);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+    filter: blur(0);
+  }
 }
 
-.hero-marquee-toggle {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: var(--section-surface);
-  color: var(--ink);
-  transition: background-color 0.16s;
+@media (max-width: 1199px) {
+  .hero {
+    --hero-title-size: 60px;
+    --hero-heading-gap: 32px;
+    --hero-body-min: min(660px, calc(100svh - 284px));
+    padding: 56px 0 0;
+  }
+
+  .hero-body {
+    padding-bottom: 64px;
+  }
 }
 
-.hero-marquee-toggle:hover {
-  background: var(--card-hover);
+/* below 1024 px the five columns would be too narrow: the cards become a rail */
+@media (max-width: 1023px) {
+  .hero-games {
+    display: flex;
+    gap: 12px;
+    padding: 16px 24px 24px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 24px;
+    scrollbar-width: none;
+  }
+
+  .hero-games::-webkit-scrollbar {
+    display: none;
+  }
+
+  .hero-games > li {
+    flex: 0 0 200px;
+    scroll-snap-align: start;
+  }
 }
 
-.hero-marquee-toggle svg {
-  width: 16px;
-  height: 16px;
+@media (max-width: 767px) {
+  .hero {
+    --hero-title-size: min(44px, calc(100cqi / var(--hero-title-fit)));
+    --hero-heading-gap: 24px;
+    --hero-cta-top: 40px;
+    --hero-body-min: min(592px, calc(100svh - 208px));
+    padding: 24px 0 0;
+  }
+
+  .hero-body {
+    padding-bottom: 40px;
+  }
+
+  .hero-lead {
+    max-width: 400px;
+  }
+
+  .hero-lead br {
+    display: none;
+  }
+
+  /* the well runs edge to edge and the sheet leaves the page on the right */
+  .hero-well {
+    margin: 0 calc(var(--page-gutter) * -1);
+    padding: 24px 0 0 var(--page-gutter);
+    border-radius: 0;
+  }
+
+  .hero-sheet {
+    border-radius: 16px 0 0;
+  }
+
+  .hero-sheet-label {
+    padding: 20px 16px 0;
+  }
+
+  .hero-games {
+    padding: 16px 16px 24px;
+    scroll-padding-inline: 16px;
+  }
+
+  .hero-games > li {
+    flex-basis: 44%;
+  }
 }
 
 /* link rows used by the inner page heads and the 404 */
@@ -1112,73 +1276,6 @@ svg {
   justify-content: center;
   gap: 10px;
   margin-top: clamp(24px, 2.4vw, 32px);
-}
-
-@media (max-width: 760px) {
-  .hero {
-    padding-top: 20px;
-  }
-
-  .hero-lead {
-    font-size: 15px;
-    line-height: 23px;
-  }
-
-  .hero-rule {
-    flex-basis: 56px;
-  }
-
-  .hero-marquee-group {
-    gap: 26px;
-    padding-right: 26px;
-  }
-
-  .hero-marquee-group img {
-    width: 40px;
-    height: 40px;
-    border-radius: 11px;
-  }
-
-  .hero-marquee-group a {
-    font-size: 16px;
-  }
-
-  .hero-marquee-toggle {
-    width: 40px;
-    height: 40px;
-  }
-}
-
-@media (max-width: 560px) {
-  .hero-rule {
-    display: none;
-  }
-
-}
-
-@media (max-width: 480px) {
-  .hero-proof {
-    gap: 12px;
-  }
-
-  .hero-avatars li {
-    width: 34px;
-    height: 34px;
-  }
-
-  .hero-proof-copy {
-    font-size: 13px;
-    line-height: 18px;
-  }
-
-  .hero-proof-copy span {
-    font-size: 12px;
-    line-height: 17px;
-  }
-
-  .hero-marquee-group a {
-    font-size: 13px;
-  }
 }
 
 .sm-hero-card-shot {
@@ -3856,26 +3953,14 @@ svg {
     animation: none !important;
   }
 
-  .hero-marquee {
-    mask-image: none;
-    overflow: visible;
-  }
-
-  .hero-marquee-track {
-    width: auto;
+  .hero-line,
+  .hero-lead,
+  .hero-actions,
+  .hero-well,
+  .hero-sheet,
+  .hero-glyph,
+  .hero-glyph-inner {
     animation: none !important;
-    transform: none;
-  }
-
-  .hero-marquee-group {
-    flex-wrap: wrap;
-    justify-content: center;
-    padding-right: 0;
-  }
-
-  .hero-marquee-group[aria-hidden='true'],
-  .hero-marquee-toggle {
-    display: none;
   }
 }
 
@@ -5339,4 +5424,73 @@ body:has(.auth-split) .mcp-page {
   .auth-brand {
     transition: none;
   }
+}
+
+/* Checkout: same form field look as .field input, plus a select and a numbered list. */
+.field select {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 16px;
+}
+
+.checkout-form-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.checkout-steps {
+  margin: 14px 0 6px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  counter-reset: checkout-step;
+}
+
+.checkout-steps li {
+  /* Undo the flex row `.order-timeline li` applies to every list item it contains. */
+  display: block;
+  position: relative;
+  padding: 0 0 0 28px;
+  border-top: 0;
+  color: var(--secondary-strong);
+  font-size: 13px;
+  line-height: 20px;
+  counter-increment: checkout-step;
+}
+
+/* Amount, phone number and reference must never break mid-value on a phone. */
+.checkout-steps strong {
+  white-space: nowrap;
+}
+
+.checkout-steps .checkout-value {
+  display: block;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.checkout-steps li::before {
+  content: counter(checkout-step);
+  position: absolute;
+  left: 0;
+  top: 1px;
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--canvas);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--secondary);
+  font-size: 10px;
+  font-weight: 500;
 }
