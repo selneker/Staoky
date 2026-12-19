@@ -55,10 +55,15 @@ no reseller POS, no wallet, no shared session or database.
 ```
 
 No `/checkout` route: the buy flow lives in the game page as a three-step panel.
-Checkout state (product, player ID, requirement fields) does not survive a reload
-anyway, and the emailed code is single-use, so a reload restarts the panel with
-the values kept in memory. Creating an order is idempotent through
-`idempotencyKey`, generated once per panel attempt and reused on retry.
+Checkout state (product, player ID, requirement fields) does not survive a
+reload anyway, so a reload restarts the panel with the values kept in memory.
+Ordering requires a signed-in customer session: signed-out visitors sign in with
+`POST /v1/auth/request` + `POST /v1/auth/verify` before ordering (guest checkout
+is closed; `/v1/checkout/start` only emails an OTP and `/v1/checkout/complete`
+requires a session and never creates an account/session). Creating an order is
+idempotent through `idempotencyKey`, generated once per panel attempt and
+reused on retry; reusing a key with a different payload is
+`409 IDEMPOTENCY_MISMATCH`.
 
 ## 3. Shop
 
@@ -67,12 +72,12 @@ the values kept in memory. Creating an order is idempotent through
 | `/` | Home | none | `GET /v1/games`, `/v1/plans` | Signed-out vs signed-in CTA; no games yet (catalogue not synced) |
 | `/plans` | Plans | none | `GET /v1/plans`, `GET /v1/auth/session` | No plan on sale; already active; trial available vs used |
 | `/games` | Catalogue | none | `GET /v1/games` | Empty catalogue; out-of-stock games still listed; search by name (client side) |
-| `/games/[code]` | Game + buy panel | none → customer on order | `GET /v1/games/{code}`, `POST /v1/player/verify`, `POST /v1/checkout/start`, `POST /v1/checkout/complete` | Unknown code (404); product out of stock; dynamic requirement fields; player not found; membership gate; rate limit; network retry |
+| `/games/[code]` | Game + buy panel | none → customer on order | `GET /v1/games/{code}`, `POST /v1/player/verify`, `POST /v1/auth/request`, `POST /v1/auth/verify`, `GET /v1/auth/session`, `POST /v1/orders` | Unknown code (404); product out of stock; dynamic requirement fields; player not found; membership gate; rate limit; network retry |
 | `/orders/[id]` | Order + payment | customer | `GET /v1/orders/{id}`, `POST /v1/orders/{id}/cancel` | Every order status, payment rejected, expiry, cancel window, session lost |
 | `/sign-in` | Sign-in | none | `POST /v1/auth/request`, `POST /v1/auth/verify` | Wrong/expired code, attempts left, resend cooldown, rate limit |
 | `/auth/magic` | Magic link | none | `POST /v1/auth/magic-link/verify` | Expired or already-used token; missing token |
 | `/account` | Account | customer | `GET/PATCH /v1/me`, `GET /v1/me/membership`, `GET /v1/me/player-checks` | No membership; name/phone validation; phone in `+261` / `0` form |
-| `/account/membership` | Membership | customer | `GET /v1/me/membership`, `POST /v1/me/membership/trial`, `PUT /v1/me/membership/selection`, `POST /v1/me/membership/cancel`, `POST /v1/me/membership/checkout` | Trial used; pending payment; period end; selection locked; plan change; 409 |
+| `/account/membership` | Membership | customer | `GET /v1/me/membership`, `POST /v1/me/membership/trial`, `PUT /v1/me/membership/selection`, `POST /v1/me/membership/cancel`, `POST /v1/me/membership/checkout`, `GET /v1/me/membership/pending-payment` | Trial used; pending payment and frozen instructions; period end; selection locked; plan change conflict; 409 |
 | `/account/orders` | Orders | customer | `GET /v1/orders` | Empty history; pagination |
 | `/legal` | Legal | none | — | — |
 | `404` | Not found | none | — | — |
@@ -126,16 +131,24 @@ One page, three steps, no route change:
    `playerName` and `region` ("Compte trouvé : Nom — région"). `422
    PLAYER_NOT_FOUND` is an inline field error, not a page error. When signed in,
    prefill the last `playerId` for this product from `/v1/me/player-checks`.
-3. **Email + code.** `POST /v1/checkout/start` then a six-box code field →
-   `POST /v1/checkout/complete` with `idempotencyKey`. Three answers:
-   - `order_created` → navigate to `/orders/[id]`;
-   - `membership_required` (session already set) → gate panel: "Un abonnement est
-     nécessaire" with the two plans and a link to `/account/membership`;
-   - `402 MEMBERSHIP_REQUIRED` / `403 GAME_NOT_ALLOWED` from a signed-in attempt →
-     same gate, naming the reason (no plan / game outside the Classic selection).
+3. **Sign-in (when signed out) then order.** A signed-out visitor completes
+   `POST /v1/auth/request` + `POST /v1/auth/verify` first (the OTP is verified
+   there; the session cookie is host-only for the API), or `/v1/checkout/start`
+   may be used only as an OTP-only alias of `/v1/auth/request`. Then
+   `POST /v1/orders` (or authenticated `POST /v1/checkout/complete`, which
+   accepts only the order payload and never creates an account/session) with
+   `idempotencyKey`. Answers:
+   - `201/200` order created/reused → navigate to `/orders/[id]`;
+   - `402 MEMBERSHIP_REQUIRED` → gate panel: "Un abonnement est nécessaire"
+     with the plans and a link to `/account/membership` (FREE activation and
+     paid checkout both require the session; no order is created);
+   - `403 GAME_NOT_ALLOWED` → same gate, naming the reason (game outside the
+     current selection);
+   - `409 IDEMPOTENCY_MISMATCH` → key reused for a different purchase intent.
 
 The panel is a right-hand sheet on desktop and a full-height sheet on mobile; it
-does not navigate away, so the entered player ID survives a failed code.
+does not navigate away, so the entered player ID survives a failed sign-in or
+order attempt.
 
 ### `/orders/[id]` — Order and payment
 

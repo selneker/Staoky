@@ -12,10 +12,14 @@ targets resellers; this one sells directly to players, so the model is:
    Premium: unlimited). A 5-day trial of any plan is available once per customer.
 3. For each top-up the customer picks a game → product → enters the player ID →
    we verify it against the supplier → confirms the order. Browsing and player
-   verification need no account: the email is requested at checkout and a first
-   successful verification creates the customer.
+   verification need no account. Choosing any membership (including Free) and
+   ordering require a signed-in customer (email OTP/magic link or optional
+   Google OAuth): the legacy guest checkout is closed — `POST /v1/checkout/start`
+   only emails an OTP and `POST /v1/checkout/complete` requires a customer
+   session and bootstraps no account or session.
 4. The customer pays by Orange Money transfer to the shop number, writing our
-   payment reference in the transfer message.
+   payment reference in the transfer message. The amount, reference and
+   recipient instructions are frozen on the payment when it is issued.
 5. The phone forwards the Orange Money SMS to the backend through MacroDroid.
 6. The backend matches the SMS to the pending payment, confirms it, and submits
    the order to Shop2Topup exactly once.
@@ -87,11 +91,11 @@ Twenty tables in `src/db/schema.ts`. The important ones:
 | `auth_challenges` | OTP / magic-link requests: keyed code hash, token hash, attempts, expiry, single-use marker |
 | `sessions` | opaque session token **hash**, expiry, revocation, subject type customer/admin |
 | `membership_plans` | `game_limit` null = all games, `trial_days` |
-| `subscriptions` | one current subscription per customer (partial unique index), `last_payment_id` unique idempotency guard |
+| `subscriptions` | one current subscription per customer (partial unique index), `last_payment_id` unique idempotency guard, `PENDING_PAYMENT` shell staged before payment |
 | `subscription_game_selections` | chosen games for a subscription |
 | `games`, `game_products` | supplier ids, cost USD, MGA price, margin, requirements JSON |
 | `orders` | status machine, `supplier_reference` UUID (idempotency), price snapshot, `requirements` JSON |
-| `payments` | `PENDING/CONFIRMED/REJECTED/EXPIRED/REFUNDED`, `kind`, `reference`, `effect_applied_at` |
+| `payments` | `PENDING/CONFIRMED/REJECTED/EXPIRED/REFUNDED`, `kind`, `reference`, `effect_applied_at`, `metadata` JSONB (staged target plan/mode, recipient instructions snapshot, `effectRefused` marker) |
 | `payment_events` | every SMS, with parser result, match status, raw payload (redacted later) |
 | `supplier_transactions` | request/response payloads, status, attempts |
 | `webhook_events` | supplier webhook deliveries, deduped by event id |
@@ -131,6 +135,12 @@ AWAITING_PAYMENT ──payment confirmed──► PAID ──submit──► SUB
   before any retry, and a retry always reuses the same `order_id`.
 - `DUPLICATE_ORDER` from the supplier means the order already exists: the client
   fetches it and adopts the real status instead of creating another one.
+- An order `idempotencyKey` belongs to one purchase intent. A retry with the
+  same product, player ID, edition and normalized requirements returns the
+  stored order; a different payload is refused with `409 IDEMPOTENCY_MISMATCH`
+  (checked against the live order/catalogue fields, including the concurrent
+  insert race). Binding the exact original request bytes would need a stored
+  request-hash migration and is not implemented in Phase 0.
 
 ## 6. Payment lifecycle and matching
 
@@ -160,19 +170,58 @@ Nothing ambiguous is ever auto-delivered. The admin API exposes
 `POST /v1/admin/payment-events/:id/match` for manual resolution.
 
 The confirmation step is a compare-and-set (`UPDATE … WHERE status='PENDING'`).
-The side effect (order paid / subscription activated) is recorded in
-`payments.effect_applied_at` and applied by an idempotent function; if the
-process dies between confirmation and effect, the cron retries the effect.
+It refuses an amount below the expected amount on every entry point (SMS
+matching, manual SMS match and admin manual confirm); an overpayment within the
+tolerance is accepted. The side effect (order paid / subscription activated) is
+recorded in `payments.effect_applied_at` and applied by an idempotent function;
+if the process dies between confirmation and effect, the cron retries the
+effect.
+
+For a subscription payment, `applyPaymentEffect` reads the staged target plan,
+mode and instructions from `payments.metadata`, validates that the target plan
+is active and paid, checks the amount, and applies with CAS on
+`subscriptions.last_payment_id`. A refused effect (malformed staged metadata,
+conflict, underpayment) is never silently marked applied and never extends the
+entitlement: its deterministic verdict is recorded once as
+`metadata.effectRefused` and it is excluded from cron retries for manual
+review/refund. The payment stays `CONFIRMED` with `effect_applied_at` NULL.
+Payment instructions are rebuilt from the frozen snapshot in `metadata`, with
+the current settings used only as a fallback for legacy payments that have no
+snapshot; changing Orange Money settings never changes a live payment's
+recipient details.
 
 ## 7. Subscription rules
 
-- Checkout creates a `PENDING_PAYMENT` subscription plus one `PENDING` payment
-  (reused while still pending).
-- Plan activation on payment confirmation sets the period, `ACTIVE`, and grants
-  entitlement.
+- All membership operations require an authenticated customer. Checkout of a
+  paid plan stages a `PENDING_PAYMENT` shell (empty, no entitlement) plus one
+  `PENDING` subscription payment whose metadata records `targetPlanId`,
+  `targetPlanCode`, `mode` (`NEW`, `CHANGE` or `RENEW`) and the recipient
+  instruction snapshot. The client never supplies or edits that metadata.
+- An existing entitlement stays valid until the new payment is confirmed and
+  activated. Rejecting, expiring or switching a pending plan-change payment
+  leaves the current plan and its period untouched; only an empty
+  `PENDING_PAYMENT` shell is closed. Cancellation rejects every pending
+  plan-change payment (`MEMBERSHIP_CANCELED`) so it can never activate later.
+- Plan activation on payment confirmation reads the target plan/code from
+  metadata, clears the trial, sets the paid period, resets the game selection
+  only when the target plan's game limit would be exceeded, and grants the new
+  entitlement. Legacy pending payments without any target metadata fall back
+  explicitly to the plan written on the subscription shell; any partial or
+  malformed target metadata fails closed (`INVALID_TARGET_PLAN`).
+- While a paid period is active, another paid plan (including the same plan) is
+  refused with `409 CONFLICT`: there is no proration or early upgrade. `FREE`
+  cannot replace an active trial or paid plan (`409 CONFLICT`); an active FREE
+  plan can be upgraded by checkout, with the entitlement preserved until
+  confirmation. Switching plan rejects the incompatible pending payment
+  (`PLAN_CHANGED`) and reissues one; refreshing the same pending plan reuses
+  the original payment (its amount and instructions stay frozen).
+- `GET /v1/me/membership/pending-payment` returns the caller's own live pending
+  subscription payment (reference, status, amount, expiry, target plan and
+  frozen instructions) or `null`, with `Cache-Control: private, no-store`.
 - Free activation: `POST /v1/me/membership/checkout` with `FREE` creates an
-  `ACTIVE` subscription with no end date and no payment; its game selection is
-  exactly 1 game.
+  `ACTIVE` subscription with no end date and no payment (or converts an
+  inactive shell/expired period, clearing `last_payment_id`); its game
+  selection is exactly 1 game.
 - Free top-up quota: at most 4 non-cancelled/non-expired orders per rolling
   7 days (`membership_plans.topup_limit`, `topup_period_days`); the 5th order →
   `409 CONFLICT`. Classic and Premium have no top-up limit.
@@ -183,8 +232,16 @@ process dies between confirmation and effect, the cron retries the effect.
   `customers.trial_used_at IS NULL`; claimed with a CAS so two concurrent
   requests cannot both win. The requested plan defaults to Premium when omitted.
   If the subscription insert fails, the CAS is compensated.
-- Cancellation: `cancel_at_period_end` for a paid plan; a trial ends
-  immediately.
+- Cancellation: for a paid plan sets `cancel_at_period_end`; a trial, free plan
+  or empty pending shell expires immediately; in every case it rejects pending
+  plan-change payments (`MEMBERSHIP_CANCELED`).
+- Membership gate (approved product decision, frontend not implemented): a
+  top-up without an eligible plan never triggers a silent FREE activation. The
+  checkout shows a membership-required state and links to the plans page, the
+  customer selects FREE, CLASSIC or PREMIUM explicitly after signing in, and
+  returns to the same product/player context with the pack and player ID
+  revalidated before the order. Subscription selection and top-up ordering stay
+  separate purchase journeys. See `docs/checkout/PAYMENT_SCREEN.md` §7.1.
 
 ## 8. Request pipeline
 

@@ -27,6 +27,10 @@ export interface ArtworkEntry {
   companies: string[];
   /** What IGDB answered when the match was not certain. */
   candidates: string[];
+  /** How the record was found: an official alias, an exact name, or a search. */
+  lookup: 'alias' | 'exact' | 'search';
+  /** The matching rules that produced this entry; an older one is looked at again. */
+  rules?: number;
   checkedAt: string;
 }
 
@@ -56,44 +60,61 @@ function entryOf(status: ArtworkStatus, checkedAt: string, extra: Partial<Artwor
     imageSource: null,
     companies: [],
     candidates: [],
+    lookup: 'search',
     checkedAt,
     ...extra,
   };
 }
 
-export function pickArtwork(name: string, candidates: IgdbGame[], now: Date = new Date()): ArtworkEntry {
+/** How many of the two images a candidate can fill. */
+function assetsOf(game: IgdbGame): number {
+  const landscape = game.artworks?.[0]?.image_id ?? game.screenshots?.[0]?.image_id ?? game.cover?.image_id;
+  return (landscape ? 1 : 0) + (game.cover?.image_id ? 1 : 0);
+}
+
+export function pickArtwork(
+  name: string,
+  candidates: IgdbGame[],
+  now: Date = new Date(),
+  lookup: ArtworkEntry['lookup'] = 'search',
+): ArtworkEntry {
   const checkedAt = now.toISOString();
   const ours = normalizeGameName(name);
-  if (ours === '') return entryOf('missing', checkedAt);
+  if (ours === '') return entryOf('missing', checkedAt, { lookup });
 
   const exact = candidates.filter((candidate) => normalizeGameName(candidate.name) === ours);
 
-  if (exact.length === 1) {
-    const game = exact[0]!;
+  // Several records with the same normalized name are the same title duplicated
+  // (dashes, casing): take the one that can fill both images, never a different game.
+  const match = exact.length > 1 ? exact.reduce((best, game) => (assetsOf(game) > assetsOf(best) ? game : best)) : exact[0];
+
+  if (match) {
+    const game = match;
     // Landscape first (official art, then a screenshot); a title IGDB only has box
     // art for still gets a picture, cropped by the card, rather than a monogram.
     const landscape = game.artworks?.[0]?.image_id ?? game.screenshots?.[0]?.image_id ?? game.cover?.image_id;
+    // No box art: a square centre crop of the artwork is still the real game.
+    const icon = game.cover?.image_id
+      ? igdbImage(game.cover.image_id, 't_cover_big')
+      : igdbImage(landscape, 't_thumb');
     return entryOf('verified', checkedAt, {
       igdbGameId: game.id,
       matchedName: game.name,
       coverImage: igdbImage(landscape, 't_1080p'),
-      iconImage: igdbImage(game.cover?.image_id, 't_cover_big'),
+      iconImage: icon,
       imageSource: 'igdb',
       companies: companiesOf(game),
+      lookup,
     });
-  }
-
-  if (exact.length > 1) {
-    return entryOf('needs_review', checkedAt, { candidates: exact.map((game) => game.name).slice(0, 5) });
   }
 
   const near = candidates
     .filter((candidate) => isNearMatch(ours, normalizeGameName(candidate.name)))
     .map((game) => game.name)
     .slice(0, 5);
-  if (near.length > 0) return entryOf('needs_review', checkedAt, { candidates: near });
+  if (near.length > 0) return entryOf('needs_review', checkedAt, { candidates: near, lookup });
 
-  return entryOf('missing', checkedAt);
+  return entryOf('missing', checkedAt, { lookup });
 }
 
 /** Entry with both images: what "visually complete" means in the audit. */

@@ -77,6 +77,11 @@ export async function applyPaymentEffect(ctx: ServiceContext, payment: Payment):
     reviewRequired: false,
   };
   if (payment.effectAppliedAt) return result;
+  if (payment.metadata?.effectRefused) {
+    // Already classified for manual review (e.g. an extra confirmed transfer
+    // whose effect was refused): never hot-loop the cron or mark it applied.
+    return { ...result, applied: false, reviewRequired: true };
+  }
   if (payment.status !== 'CONFIRMED') return { ...result, applied: false };
 
   const now = new Date();
@@ -127,11 +132,35 @@ export async function applyPaymentEffect(ctx: ServiceContext, payment: Payment):
       .where(eq(subscriptions.id, payment.subscriptionId))
       .limit(1);
     if (!subscription) return { ...result, applied: false };
-    await applySubscriptionPayment(ctx, {
+    const outcome = await applySubscriptionPayment(ctx, {
       id: payment.id,
       subscriptionId: payment.subscriptionId,
       amountMga: payment.amountMga,
+      expectedAmountMga: payment.expectedAmountMga,
+      metadata: payment.metadata,
     });
+    if (outcome !== 'APPLIED' && outcome !== 'ALREADY_APPLIED') {
+      // Leave effectAppliedAt NULL (the money is confirmed but the effect was
+      // refused, never silently marked applied), record the deterministic
+      // verdict once in metadata so cron stops retrying and an operator
+      // reviews/refunds it.
+      logger.error('payment.subscription_effect_refused', {
+        paymentId: payment.id,
+        subscriptionId: payment.subscriptionId,
+        outcome,
+      });
+      await ctx.db
+        .update(payments)
+        .set({
+          metadata: {
+            ...(payment.metadata ?? {}),
+            effectRefused: { outcome, at: now.toISOString() },
+          },
+          updatedAt: now,
+        })
+        .where(and(eq(payments.id, payment.id), isNull(payments.effectAppliedAt)));
+      return { ...result, applied: false, reviewRequired: true };
+    }
   }
 
   const marked = await ctx.db
@@ -158,12 +187,30 @@ export async function confirmAndApply(
 }
 
 export async function rejectPayment(ctx: ServiceContext, paymentId: string, reason: string): Promise<boolean> {
+  const now = new Date();
   const [updated] = await ctx.db
     .update(payments)
-    .set({ status: 'REJECTED', rejectedReason: reason, updatedAt: new Date() })
+    .set({ status: 'REJECTED', rejectedReason: reason, updatedAt: now })
     .where(and(eq(payments.id, paymentId), eq(payments.status, 'PENDING')))
-    .returning({ id: payments.id });
-  return updated !== undefined;
+    .returning({ id: payments.id, subscriptionId: payments.subscriptionId });
+  if (!updated) return false;
+
+  if (updated.subscriptionId) {
+    // Rejecting a pending plan-change payment must never touch an existing
+    // entitlement; only an empty PENDING_PAYMENT shell is closed.
+    await ctx.db.execute(sql`
+      update subscriptions
+         set status = 'EXPIRED', updated_at = ${now}
+       where id = ${updated.subscriptionId}
+         and status = 'PENDING_PAYMENT'
+         and not exists (
+           select 1 from payments
+            where payments.subscription_id = ${updated.subscriptionId}
+              and payments.status = 'PENDING'
+         )
+    `);
+  }
+  return true;
 }
 
 /** Payments confirmed but whose order/subscription effect has not run yet (cron retry). */
@@ -171,7 +218,13 @@ export async function findPaymentsMissingEffect(ctx: ServiceContext, limit = 20)
   return ctx.db
     .select()
     .from(payments)
-    .where(and(eq(payments.status, 'CONFIRMED'), isNull(payments.effectAppliedAt)))
+    .where(
+      and(
+        eq(payments.status, 'CONFIRMED'),
+        isNull(payments.effectAppliedAt),
+        sql`(${payments.metadata} -> 'effectRefused') is null`,
+      ),
+    )
     .orderBy(payments.confirmedAt)
     .limit(limit);
 }

@@ -1,7 +1,10 @@
 import { Hono } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
-import { AppError } from '../lib/errors';
-import { parseJson } from '../lib/validate';
+import { randomToken } from '../lib/crypto';
+import { AppError, isAppError } from '../lib/errors';
+import { logger } from '../lib/logger';
+import { parseJson, parseQuery } from '../lib/validate';
 import {
   clearSessionCookie,
   rateLimit,
@@ -17,6 +20,18 @@ import {
   verifyMagicLink,
   verifyOtp,
 } from '../services/auth.service';
+import {
+  OAUTH_STATE_COOKIE,
+  OAUTH_STATE_PATH,
+  OAUTH_STATE_TTL_SECONDS,
+  buildGoogleAuthorizeUrl,
+  completeGoogleSignIn,
+  createOAuthStateCookie,
+  exchangeGoogleCode,
+  safeReturnTo,
+  verifyGoogleIdToken,
+  verifyOAuthStateCookie,
+} from '../services/google-auth.service';
 import type { AppBindings } from '../types';
 
 const routes = new Hono<AppBindings>();
@@ -68,6 +83,106 @@ routes.post('/verify', verifyLimit, async (c) => {
   setSessionCookie(c, 'CUSTOMER', result.session.token, result.session.expiresAt);
   return c.json({ customer: result.customer, session: { expiresAt: result.session.expiresAt } });
 });
+
+const googleReturnSchema = z.object({ returnTo: z.string().max(512).optional() });
+
+function clearOAuthStateCookie(c: Parameters<typeof deleteCookie>[0]) {
+  const config = c.get('config');
+  deleteCookie(c, OAUTH_STATE_COOKIE, {
+    path: OAUTH_STATE_PATH,
+    secure: config.auth.cookieSecure,
+  });
+}
+
+/**
+ * Starts the Google authorization-code flow. The random state is bound to the
+ * browser through a short-lived HttpOnly cookie and checked again on callback.
+ */
+routes.get(
+  '/google/start',
+  rateLimit({ name: 'auth.google.start', limit: 30, windowSeconds: 600 }),
+  async (c) => {
+    const config = c.get('config');
+    const { returnTo: requested } = parseQuery(new URL(c.req.url), googleReturnSchema);
+    const google = config.google;
+    if (!google.clientId || !google.clientSecret) {
+      return c.redirect(`${config.appBaseUrl}/sign-in?error=google_unavailable`, 302);
+    }
+    const state = randomToken(32);
+    const cookie = await createOAuthStateCookie(config.auth.pepper, state, safeReturnTo(requested));
+    setCookie(c, OAUTH_STATE_COOKIE, cookie, {
+      httpOnly: true,
+      secure: config.auth.cookieSecure,
+      sameSite: 'Lax',
+      path: OAUTH_STATE_PATH,
+      maxAge: OAUTH_STATE_TTL_SECONDS,
+    });
+    return c.redirect(
+      buildGoogleAuthorizeUrl({
+        clientId: google.clientId,
+        redirectUri: google.redirectUri,
+        state,
+        authorizeUrl: google.authorizeUrl,
+      }),
+      302,
+    );
+  },
+);
+
+routes.get(
+  '/google/callback',
+  rateLimit({ name: 'auth.google.callback', limit: 30, windowSeconds: 600 }),
+  async (c) => {
+    const config = c.get('config');
+    const url = new URL(c.req.url);
+    const error = url.searchParams.get('error');
+    const state = url.searchParams.get('state');
+    const code = url.searchParams.get('code');
+    const cookie = getCookie(c, OAUTH_STATE_COOKIE);
+    clearOAuthStateCookie(c);
+
+    const fail = (reason: string) =>
+      c.redirect(`${config.appBaseUrl}/sign-in?error=${encodeURIComponent(reason)}`, 302);
+
+    const google = config.google;
+    if (!google.clientId || !google.clientSecret) return fail('google_unavailable');
+    if (error) return fail(error === 'access_denied' ? 'google_cancelled' : 'google_failed');
+    if (!state || !cookie) return fail('oauth_state');
+    const returnTo = await verifyOAuthStateCookie(config.auth.pepper, cookie, state);
+    if (returnTo === null) return fail('oauth_state');
+    if (!code) return fail('google_failed');
+
+    try {
+      const idToken = await exchangeGoogleCode(
+        {
+          clientId: google.clientId,
+          clientSecret: google.clientSecret,
+          redirectUri: google.redirectUri,
+          tokenUrl: google.tokenUrl,
+        },
+        code,
+      );
+      const identity = await verifyGoogleIdToken(idToken, google.clientId, { jwksUrl: google.jwksUrl });
+      const result = await completeGoogleSignIn(
+        { db: c.get('db'), config },
+        identity,
+        meta(c, c.get('requestId')),
+      );
+      setSessionCookie(c, 'CUSTOMER', result.session.token, result.session.expiresAt);
+      return c.redirect(`${config.appBaseUrl}${returnTo}`, 302);
+    } catch (caught) {
+      const reason = isAppError(caught) ? caught.code : 'INTERNAL_ERROR';
+      logger.warn('auth.google_failed', {
+        reason,
+        requestId: c.get('requestId'),
+        error: caught instanceof Error ? caught.message : String(caught),
+        ...(config.isProduction || !(caught instanceof Error) ? {} : { stack: caught.stack }),
+      });
+      if (isAppError(caught) && caught.code === 'FORBIDDEN') return fail('account_disabled');
+      return fail('google_failed');
+    }
+  },
+);
 
 routes.post('/magic-link/verify', verifyLimit, async (c) => {
   const body = await parseJson(c.req.raw, magicSchema);

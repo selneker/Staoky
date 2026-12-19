@@ -74,7 +74,20 @@ npx wrangler secret put S2U_WEBHOOK_SECRET      -e production   # >= 16 chars, g
 npx wrangler secret put MAILRELAY_TOKEN         -e production   # if MAIL_PROVIDER=mailrelay
 npx wrangler secret put FX_API_KEY              -e production   # P2P.army API key (§4)
 npx wrangler secret put ORANGE_MONEY_NUMBER     -e production   # required: see below
+
+# Optional: Google OAuth 2.0. Set both secrets together, or leave both unset
+# (the Google button then reports itself unavailable and email OTP still works).
+npx wrangler secret put GOOGLE_CLIENT_ID         -e production
+npx wrangler secret put GOOGLE_CLIENT_SECRET     -e production
 ```
+
+For Google sign-in, add the authorized redirect URI in Google Cloud Console:
+`${PUBLIC_BASE_URL}/v1/auth/google/callback` (production defaults to
+`https://api.staoky.fondeo.store/v1/auth/google/callback`). Override it with
+`GOOGLE_REDIRECT_URI` only when the callback host differs. Local development
+with `web-v3` on port 3001 also needs `APP_BASE_URL=http://localhost:3001` (the
+local default in `wrangler.jsonc` is `http://localhost:3000`) so the OAuth
+callback returns to the right front end.
 
 `ORANGE_MONEY_NUMBER` is required in production (`src/env.ts` refuses to boot
 otherwise, and every request answers 500 "Invalid environment configuration").

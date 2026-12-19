@@ -105,7 +105,7 @@ export function PackPicker({ editions }: { editions: ApiEdition[] }) {
                 <Link
                   className="pack-card"
                   data-unavailable={product.inStock ? undefined : 'true'}
-                  href={`/orders/ST-4821?pack=${encodeURIComponent(product.id)}&game=${encodeURIComponent(edition.code)}`}
+                  href={`/checkout?pack=${encodeURIComponent(product.id)}&game=${encodeURIComponent(edition.code)}`}
                   key={product.id}
                   aria-disabled={product.inStock ? undefined : true}
                   tabIndex={product.inStock ? undefined : -1}

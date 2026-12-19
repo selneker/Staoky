@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { AccountSession } from '@/components/AccountSession';
 import { ArrowUpRight } from '@/components/icons';
 import { SectionHeading } from '@/components/SectionHeading';
 import { ariary } from '@/lib/format';
@@ -20,7 +21,11 @@ export default function AccountPage() {
     <>
       <section className="page-head">
         <h1>Votre compte.</h1>
-        <p>034 12 345 67 · Madagascar. Trois commandes, aucune en attente de paiement.</p>
+        <p>Commandes, reçus et abonnement en cours.</p>
+      </section>
+
+      <section className="mcp-section">
+        <AccountSession />
       </section>
 
       <section className="mcp-section">

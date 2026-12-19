@@ -1,7 +1,8 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import { orderEvents, orders, payments } from '../db/schema';
+import { games, orderEvents, orders, payments } from '../db/schema';
 import type { Order, Payment } from '../db/schema';
 import { AppError } from '../lib/errors';
+import { paymentInstructionsSnapshot } from '../lib/payment-instructions';
 import { orderNumber, paymentReference } from '../lib/ids';
 import { usdToMga } from '../lib/money';
 import { pageArgs, paginated, type Page, type PageQuery } from '../lib/pagination';
@@ -30,6 +31,64 @@ export interface OrderWithPayment {
   payment: Payment | null;
 }
 
+function canonicalRequirements(map: Record<string, string> | null | undefined): string {
+  return JSON.stringify(
+    Object.entries(map ?? {})
+      .filter(([, value]) => typeof value === 'string')
+      .map(([key, value]) => [key, value.trim()] as const)
+      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
+  );
+}
+
+/**
+ * An idempotency key belongs to one purchase intent. Retrying with a different
+ * product, edition, player or requirement set is refused instead of silently
+ * returning the earlier order. All compared fields already live on `orders`.
+ */
+async function assertSameOrderIntent(
+  ctx: ServiceContext,
+  existing: Order,
+  input: CreateOrderInput,
+): Promise<void> {
+  const mismatch = () =>
+    new AppError('IDEMPOTENCY_MISMATCH', 'This idempotency key was already used for a different order');
+  if (existing.productId !== input.productId) throw mismatch();
+  if (existing.playerId !== input.playerId.trim()) throw mismatch();
+
+  let normalized: Record<string, string> | null = null;
+  try {
+    const { product, game } = await findActiveProduct(ctx, input.productId);
+    normalized = buildRequirements(product.requirements, input.requirements);
+    if (game.bigCategoryId !== null) {
+      if (!input.gameId || input.gameId !== game.id || existing.gameId !== input.gameId) throw mismatch();
+    } else if (input.gameId !== undefined && input.gameId !== existing.gameId) {
+      throw mismatch();
+    }
+  } catch (error) {
+    if (error instanceof AppError && error.code === 'IDEMPOTENCY_MISMATCH') throw error;
+    // Catalogue unavailable or the provided requirement map is invalid: fall
+    // back to comparing the exact stored requirement map, and still require the
+    // edition id when the stored game has editions (fail closed if unknown).
+    if (input.gameId !== undefined && input.gameId !== existing.gameId) throw mismatch();
+    if (existing.gameId !== null) {
+      const [storedGame] = await ctx.db
+        .select({ bigCategoryId: games.bigCategoryId })
+        .from(games)
+        .where(eq(games.id, existing.gameId))
+        .limit(1);
+      if ((!storedGame || storedGame.bigCategoryId !== null) && input.gameId !== existing.gameId) {
+        throw mismatch();
+      }
+    }
+    normalized = Object.fromEntries(
+      Object.entries(input.requirements ?? {})
+        .map(([key, value]) => [key, value.trim()] as const)
+        .filter(([, value]) => value !== ''),
+    );
+  }
+  if (canonicalRequirements(existing.requirements) !== canonicalRequirements(normalized)) throw mismatch();
+}
+
 export async function createOrder(
   ctx: ServiceContext,
   customerId: string,
@@ -44,6 +103,7 @@ export async function createOrder(
       .where(and(eq(orders.customerId, customerId), eq(orders.idempotencyKey, key)))
       .limit(1);
     if (existing) {
+      await assertSameOrderIntent(ctx, existing, input);
       const [payment] = await ctx.db.select().from(payments).where(eq(payments.orderId, existing.id)).limit(1);
       return { order: existing, payment: payment ?? null, reused: true };
     }
@@ -132,6 +192,12 @@ export async function createOrder(
           orderId,
           payerNumber: null,
           expiresAt,
+          metadata: {
+            instructions: paymentInstructionsSnapshot({
+              number: effective.orangeMoneyNumber,
+              name: effective.orangeMoneyName,
+            }),
+          },
         }),
         ctx.db.insert(orderEvents).values({
           orderId,
@@ -161,6 +227,7 @@ export async function createOrder(
           .where(and(eq(orders.customerId, customerId), eq(orders.idempotencyKey, key)))
           .limit(1);
         if (existing) {
+          await assertSameOrderIntent(ctx, existing, input);
           const [payment] = await ctx.db.select().from(payments).where(eq(payments.orderId, existing.id)).limit(1);
           return { order: existing, payment: payment ?? null, reused: true };
         }

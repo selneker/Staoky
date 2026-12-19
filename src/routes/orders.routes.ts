@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { paymentInstructions } from '../lib/payment-instructions';
+import { paymentInstructionsFor } from '../lib/payment-instructions';
 import { parseJson, parseQuery } from '../lib/validate';
 import { currentCustomer, optionalCustomer, rateLimit } from '../middleware/app';
 import { verifyPlayer } from '../services/player-verification.service';
@@ -78,12 +78,9 @@ routes.post('/orders', rateLimit({ name: 'orders.create', limit: 20, windowSecon
           }
         : null,
       instructions: payment
-        ? paymentInstructions(ctx.config, {
+        ? paymentInstructionsFor(ctx.config, payment, {
             number: effective.orangeMoneyNumber,
             name: effective.orangeMoneyName,
-            amountMga: payment.expectedAmountMga,
-            reference: payment.reference,
-            expiresAt: payment.expiresAt,
           })
         : null,
       reused: result.reused,
@@ -99,11 +96,16 @@ routes.get('/orders', async (c) => {
 });
 
 routes.get('/orders/:id', async (c) => {
-  const order = await getCustomerOrder(
-    { db: c.get('db'), config: c.get('config') },
-    currentCustomer(c).id,
-    c.req.param('id'),
-  );
+  const ctx = { db: c.get('db'), config: c.get('config') };
+  const order = await getCustomerOrder(ctx, currentCustomer(c).id, c.req.param('id'));
+  const effective = order.payment
+    ? await loadEffectiveConfig(ctx.db, {
+        fxUsdMga: ctx.config.fxUsdMga,
+        topupMarginMga: ctx.config.topupMarginMga,
+        orangeMoneyNumber: ctx.config.orangeMoney.number,
+        orangeMoneyName: ctx.config.orangeMoney.name,
+      })
+    : null;
   return c.json({
     order: order.order,
     payment: order.payment
@@ -114,6 +116,13 @@ routes.get('/orders/:id', async (c) => {
           amountMga: order.payment.expectedAmountMga,
           expiresAt: order.payment.expiresAt,
           confirmedAt: order.payment.confirmedAt,
+          instructions:
+            effective !== null
+              ? paymentInstructionsFor(ctx.config, order.payment, {
+                  number: effective.orangeMoneyNumber,
+                  name: effective.orangeMoneyName,
+                })
+              : null,
         }
       : null,
     timeline: order.events.map((event) => ({

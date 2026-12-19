@@ -11,7 +11,14 @@ import { FinalCta } from '@/components/FinalCta';
 import { Faq } from '@/components/Faq';
 import { Reviews, type PublicReview, type ReviewSummary } from '@/components/Reviews';
 import { apiPublic } from '@/lib/api';
-import { coverFor, type ApiGenre, type ArtworkMap } from '@/lib/catalogue';
+import {
+  cardCover,
+  coverFor,
+  iconFor,
+  markImage,
+  type ApiGenre,
+  type ArtworkMap,
+} from '@/lib/catalogue';
 import { number } from '@/lib/format';
 import { faqs } from '@/data/catalog';
 
@@ -29,12 +36,26 @@ export default async function HomePage() {
   const packCount = genres.reduce((total, genre) => total + genre.productCount, 0);
   // Only genres full enough to fill the marquee without repeating a game.
   const homepageGenres = genres.filter((genre) => genre.meetsThreshold);
+  // The first ten games fill the hero: its marks and its showcase. Both take the
+  // IGDB rendition sized for their slot, not the full 1080p picture.
   const heroGames = genres
-    .flatMap((genre) => genre.games)
-    .flatMap((game) => {
-      const art = coverFor(game.slug, artwork[game.slug]);
-      return art ? [{ code: game.code, name: game.name, slug: game.slug, art }] : [];
-    })
+    .flatMap((genre) =>
+      genre.games.flatMap((game) => {
+        const cover = coverFor(game.slug, artwork[game.slug]);
+        return cover
+          ? [
+              {
+                code: game.code,
+                name: game.name,
+                slug: game.slug,
+                genre: genre.name,
+                art: cardCover(cover),
+                icon: markImage(iconFor(game.slug, artwork[game.slug]) ?? cover),
+              },
+            ]
+          : [];
+      }),
+    )
     .slice(0, 10);
 
   return (

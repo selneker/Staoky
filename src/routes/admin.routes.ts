@@ -489,12 +489,16 @@ routes.post('/payments/:id/confirm', async (c) => {
   if (payment.status !== 'PENDING' && !late) {
     throw new AppError('CONFLICT', 'This payment is not pending');
   }
+  const confirmedAmountMga = body.amountMga ?? payment.expectedAmountMga;
+  if (confirmedAmountMga < payment.expectedAmountMga) {
+    throw new AppError('CONFLICT', 'The confirmed amount is lower than the expected amount');
+  }
 
   const confirmed = await confirmAndApply(
     { db, config: c.get('config') },
     {
       paymentId: id,
-      amountMga: body.amountMga ?? payment.expectedAmountMga,
+      amountMga: confirmedAmountMga,
       payerNumber: body.payerNumber ?? null,
       providerTxRef: body.providerTxRef ?? null,
       matchReason: `MANUAL_ADMIN${late ? ':LATE' : ''}: ${body.reason}`,

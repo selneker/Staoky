@@ -39,6 +39,17 @@ export interface ApiGame {
   minPriceMga: number | null;
 }
 
+/** A supplier field the pack needs before an order can be sent (server, zone, …). */
+export interface RequirementField {
+  fieldName: string;
+  dataType: string;
+  placeholder?: string;
+  selectOptions?: string[];
+  required: boolean;
+  minLength?: number;
+  maxLength?: number;
+}
+
 export interface ApiProduct {
   id: string;
   name: string;
@@ -46,6 +57,7 @@ export interface ApiProduct {
   kind: ProductKind;
   priceMga: number;
   inStock: boolean;
+  requirements?: RequirementField[] | null;
 }
 
 export interface ApiGameDetail extends ApiGame {
@@ -59,6 +71,8 @@ export interface ApiGameDetail extends ApiGame {
 
 /** One regional edition: what the region selector lists, and the packs behind it. */
 export interface ApiEdition {
+  /** The edition `games.id`, required by the order API as `gameId`. */
+  id: string;
   code: string;
   name: string;
   /** Display name: the region alone when the mapping is reliable, else the supplier label. */
@@ -123,6 +137,19 @@ export function coverFor(slug: string | null | undefined, artwork?: ApiArtwork |
 /** Square artwork for a compact icon, same order of preference. */
 export function iconFor(slug: string | null | undefined, artwork?: ApiArtwork | null): string | null {
   return artwork?.iconImage ?? artFor(slug);
+}
+
+/**
+ * The IGDB rendition of a cover sized for a card (bounded to 940 × 529 instead
+ * of 1920 × 1080, about a third of the bytes) and for a mark inside a title
+ * (square, 180 px). A URL without those IGDB size segments comes back as is.
+ */
+export function cardCover(url: string): string {
+  return url.replace('/t_1080p/', '/t_screenshot_big/');
+}
+
+export function markImage(url: string): string {
+  return url.replace('/t_cover_big/', '/t_thumb_2x/');
 }
 
 const STOP_WORDS = new Set([

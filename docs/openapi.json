@@ -21,7 +21,7 @@
     },
     {
       "name": "Auth",
-      "description": "Passwordless customer authentication (email OTP and magic link)"
+      "description": "Passwordless customer authentication (email OTP, magic link and Google OAuth)"
     },
     {
       "name": "Customer",
@@ -29,7 +29,7 @@
     },
     {
       "name": "Checkout",
-      "description": "Email captured at checkout: create the account and the top-up order"
+      "description": "Authenticated order-creation alias; guest checkout is closed (/start is an OTP alias only)"
     },
     {
       "name": "Orders",
@@ -238,6 +238,33 @@
               "integer",
               "null"
             ]
+          }
+        }
+      },
+      "Artwork": {
+        "type": "object",
+        "description": "Confirmed IGDB artwork for one canonical game, shared by all its editions",
+        "properties": {
+          "coverImage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Landscape image for cards and the detail hero"
+          },
+          "iconImage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Square box art for compact icons"
+          },
+          "imageStatus": {
+            "type": "string",
+            "enum": [
+              "verified"
+            ],
+            "description": "Only verified artwork is published"
           }
         }
       },
@@ -566,6 +593,13 @@
                       "items": {
                         "$ref": "#/components/schemas/Game"
                       }
+                    },
+                    "artwork": {
+                      "type": "object",
+                      "description": "Confirmed artwork by canonical slug",
+                      "additionalProperties": {
+                        "$ref": "#/components/schemas/Artwork"
+                      }
                     }
                   }
                 }
@@ -589,6 +623,13 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "artwork": {
+                      "type": "object",
+                      "description": "Confirmed artwork by canonical slug",
+                      "additionalProperties": {
+                        "$ref": "#/components/schemas/Artwork"
+                      }
+                    },
                     "genres": {
                       "type": "array",
                       "items": {
@@ -670,6 +711,13 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "artwork": {
+                      "type": "object",
+                      "description": "Confirmed artwork by canonical slug",
+                      "additionalProperties": {
+                        "$ref": "#/components/schemas/Artwork"
+                      }
+                    },
                     "game": {
                       "allOf": [
                         {
@@ -716,6 +764,48 @@
                             "variants": {
                               "type": "array",
                               "description": "Regional editions of the same canonical game"
+                            },
+                            "editions": {
+                              "type": "array",
+                              "description": "Every edition of the game with its own packs, so a client switches region in place",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "description": "The edition `games.id`, sent as `gameId` when ordering"
+                                  },
+                                  "code": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "regionLabel": {
+                                    "type": "string",
+                                    "description": "Region name, or the supplier label when no mapping is reliable"
+                                  },
+                                  "regionNote": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "kinds": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object"
+                                    }
+                                  },
+                                  "products": {
+                                    "type": "array",
+                                    "items": {
+                                      "$ref": "#/components/schemas/Product"
+                                    }
+                                  }
+                                }
+                              }
                             }
                           }
                         }
@@ -913,6 +1003,88 @@
           },
           "403": {
             "description": "Account suspended or disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/google/start": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Start the Google OAuth 2.0 authorization-code flow",
+        "description": "Sets a short-lived HttpOnly state cookie bound to the browser and redirects to Google. Sends `error=google_unavailable` back to /sign-in when the Google client is not configured.",
+        "parameters": [
+          {
+            "name": "returnTo",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "/account"
+            },
+            "description": "Same-site relative path to open after sign-in"
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to Google or back to /sign-in with an error code"
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/google/callback": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Google OAuth 2.0 callback: verify state, exchange code, validate ID token, open session",
+        "description": "Validates the signed state cookie against `state`, exchanges `code` server-side, verifies the ID token signature, issuer, audience, expiry and verified email, then creates or links the customer and sets the HttpOnly session cookie. Redirects to /sign-in?error=google_cancelled|google_failed|oauth_state|account_disabled|google_unavailable on failure.",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to the frontend with the session cookie set, or to /sign-in with an error code"
+          },
+          "429": {
+            "description": "Too many requests",
             "content": {
               "application/json": {
                 "schema": {
@@ -1441,6 +1613,7 @@
           "Customer"
         ],
         "summary": "Subscribe to a plan (free plans activate immediately; paid plans return the Orange Money payment)",
+        "description": "A paid plan stages the purchase on the pending payment (target plan and recipient instructions frozen in metadata). An existing entitlement stays untouched until the payment is confirmed. An active paid period refuses any paid plan with 409 CONFLICT (no proration), and FREE cannot replace an active trial or paid plan.",
         "security": [
           {
             "bearerAuth": []
@@ -1501,6 +1674,116 @@
                       ]
                     }
                   }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Plan change conflicts with the current membership",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/membership/pending-payment": {
+      "get": {
+        "tags": [
+          "Customer"
+        ],
+        "summary": "Read my live pending subscription payment and its frozen payment instructions",
+        "description": "Scoped to the authenticated customer; any customer identifier in the query/body is ignored. Answers `pendingPayment: null` when there is none. Response is `Cache-Control: private, no-store`.",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pending subscription payment or null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "pendingPayment": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "reference": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "PENDING"
+                              ]
+                            },
+                            "amountMga": {
+                              "type": "integer"
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "targetPlan": {
+                              "type": "object",
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "priceMga": {
+                                  "type": "integer"
+                                }
+                              }
+                            },
+                            "instructions": {
+                              "$ref": "#/components/schemas/PaymentInstructions"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -1673,8 +1956,8 @@
         "tags": [
           "Checkout"
         ],
-        "summary": "Ask for the email at checkout and send a sign-in code",
-        "description": "Called after the game, package and player ID are chosen. Answers 202 identically for a known and an unknown address; a first successful verification creates the account. No account exists yet and no cookie is set.",
+        "summary": "Deprecated alias of /v1/auth/request: email a sign-in code",
+        "description": "Only requests an email OTP for sign-in, with the same 202 answer for a known and an unknown address. No account, session or order is created; verify with `POST /v1/auth/verify` and order through `POST /v1/orders`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1737,8 +2020,16 @@
         "tags": [
           "Checkout"
         ],
-        "summary": "Verify the email code, create the order and return the payment instructions",
-        "description": "Verifies the emailed code (creating the account and setting the session cookie on the first success), checks the membership, then creates the order and its Orange Money payment. Without an active membership it answers 200 with status \"membership_required\" and creates no order; the session is still set so the customer can subscribe. Reading no cookie makes this endpoint safe from cross-site requests.",
+        "summary": "Authenticated order-creation alias (guest checkout is closed)",
+        "description": "Requires an authenticated customer session (cookie or bearer); email/code are no longer accepted and no account or session is ever created here. If the membership is inactive it answers 200 `{ status: \"membership_required\", customer, membership }` with no order and no session cookie. Otherwise it behaves like `POST /v1/orders`: creates or reuses the order and returns the frozen Orange Money instructions. An idempotency key is bound to one purchase intent (product, player, edition and normalized requirements).",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1746,20 +2037,10 @@
               "schema": {
                 "type": "object",
                 "required": [
-                  "email",
-                  "code",
                   "productId",
                   "playerId"
                 ],
                 "properties": {
-                  "email": {
-                    "type": "string",
-                    "format": "email"
-                  },
-                  "code": {
-                    "type": "string",
-                    "pattern": "^\\d{6}$"
-                  },
                   "productId": {
                     "type": "string",
                     "format": "uuid"
@@ -1777,6 +2058,11 @@
                     "type": "string",
                     "minLength": 8,
                     "maxLength": 128
+                  },
+                  "gameId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The edition the pack belongs to (required for a game with editions)"
                   }
                 }
               }
@@ -1801,8 +2087,8 @@
                     "customer": {
                       "$ref": "#/components/schemas/Customer"
                     },
-                    "session": {
-                      "$ref": "#/components/schemas/Session"
+                    "membership": {
+                      "$ref": "#/components/schemas/Membership"
                     },
                     "order": {
                       "$ref": "#/components/schemas/Order"
@@ -1853,7 +2139,7 @@
             }
           },
           "401": {
-            "description": "Invalid, expired or already used code",
+            "description": "Authentication required",
             "content": {
               "application/json": {
                 "schema": {
@@ -1864,6 +2150,16 @@
           },
           "403": {
             "description": "Game not in the current selection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Idempotency key reused for a different purchase intent",
             "content": {
               "application/json": {
                 "schema": {
@@ -1901,7 +2197,7 @@
           "Orders"
         ],
         "summary": "Create a top-up order and its payment request",
-        "description": "Never delivers: the order waits for a confirmed Orange Money transfer. Send an idempotencyKey to make retries safe.",
+        "description": "Never delivers: the order waits for a confirmed Orange Money transfer. Send an idempotencyKey to make retries safe. A pack from a game with regional editions requires `gameId`: the edition is checked against the pack before anything is written.",
         "security": [
           {
             "bearerAuth": []
@@ -1935,6 +2231,11 @@
                     "type": "string",
                     "minLength": 8,
                     "maxLength": 128
+                  },
+                  "gameId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The edition the pack belongs to (required for a game with editions)"
                   }
                 }
               }
@@ -2387,6 +2688,88 @@
             }
           }
         ]
+      }
+    },
+    "/v1/admin/artwork": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Artwork registry audit: matched, incomplete, missing, needing review",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/artwork/resolve": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Resolve one bounded batch of missing artwork from IGDB",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/admin/customers": {

@@ -9,7 +9,7 @@ content is Staoky's.
 - **Structure, per page**: header (sticky, 80 px, no background — only a
   backdrop blur: brand on the left, BottomBar in the centre, theme toggle and
   account pill on the right) → hero
-  (badge, H1, paragraph, two CTAs, count, marquee of cards, contact row) → section
+  (title with turning game marks, subtitle, CTA, catalogue sheet) → section
   heading (tag pill + 36 px title + description) → tray/grid sections → FAQ → footer
   card.
 - **Tokens**: every colour, size, radius and spacing value in `app/globals.css` was
@@ -17,8 +17,9 @@ content is Staoky's.
   then transcribed. No generic scale was invented.
 - **Font**: the official Geist family through the `geist` package and
   `next/font/local` (self-hosted): Geist Sans for the UI, Geist Mono for
-  identifiers and references, Geist Serif for the single editorial accent in the
-  hero. Geist Pixel is decorative only and is not loaded.
+  identifiers and references, Geist Serif for the page titles (`h1`). The home
+  hero title is the exception: it is set in Geist Sans, as measured on Mobbin.
+  Geist Pixel is decorative only and is not loaded.
 
 ## Routes
 
@@ -60,17 +61,43 @@ competitor, chosen from a picker, and moves the CTA below the table. Competitor
 columns are generic categories; the values are illustrative copy to be checked
 before publishing.
 
-## Hero strip
+## Hero
 
-The eight games loop in a CSS-keyframe marquee (two copies of the list, one
-`aria-hidden` with `tabIndex={-1}`, a mask fading both edges). The pause button
-carries `aria-pressed` and a polite live region announces the state; the row also
-holds still while something inside it has keyboard focus. Under
-`prefers-reduced-motion` the loop stops, the duplicate is dropped and the marks
-wrap as a static two-row list. The proof row uses four portrait photos in
-`public/avatars/` and five orange stars, on the same figure basis as the rest of
-the mock catalogue — **the 4,9/5 and 1 200 recharges are sample figures, not
-measured ones**.
+Measured on **mobbin.com** (2026-12-18, at 390 / 768 / 1024 / 1440 / 1920 px)
+and rebuilt with Staoky's tokens: `components/Hero.tsx` (a server component),
+`components/HeroGlyph.tsx` (its one client island) and the hero block of
+`app/globals.css`.
+
+- **Title**: two explicit lines in Geist Sans, line-height 1, 80 / 60 / 44 px
+  (lg / md / sm). Below 768 px the size follows the column
+  (`100cqi / --hero-title-fit`; 11.9 em is the longest line plus a 2 % margin),
+  so a line never wraps. Weight 625: Mobbin sets 652 in Saans, and both draw a
+  10 px stem at 80 px. Tracking −0.02em gives the 8 px letter gap measured on
+  Mobbin.
+- **Marks**: each line holds the games' icons stacked in one square (radius
+  30 %, hairline inset). The two marks take turns, one change every 2.1 s,
+  cross-faded with a blur and a 0.78 scale; a click turns to the next one.
+  They are `aria-hidden`: the heading still reads "Rechargez vos jeux en
+  quelques secondes" and carries no link.
+- **Subtitle**: 20/26 px, weight 440, `--secondary`, two sentences with a
+  `<br>` shown from 768 px.
+- **Action**: one 44 px `.primary-pill` ("Voir les jeux"), the rating beside it
+  only when the API returns reviews.
+- **Showcase**: a tinted well (radius 32) and a sheet (radius 20, canvas
+  colour) with the ten games the API lists first — cover, name, genre — under
+  the real count line. Five columns from 1024 px, a snap rail below; under
+  768 px the well runs edge to edge and the sheet leaves the page on the
+  right. Its top sits where Mobbin's does at every breakpoint (776 px at
+  1440 × 900, 720 px at 390 × 844).
+- **Motion**: Mobbin's entrance (lines 500 ms at 0 and 60 ms, subtitle and
+  action at 180 ms, sheet at 700 ms, well at 1350 ms, the marks opening at
+  1400 ms), all off under `prefers-reduced-motion`, which also stops the
+  marks from turning.
+- **Images**: the hero asks IGDB for the rendition its slots need
+  (`cardCover` and `markImage` in `lib/catalogue.ts`): a 180 px square for a
+  mark, a 940 × 529 crop for a card. Measured on two covers, 411 KB → 133 KB
+  and 153 KB → 78 KB. IGDB's `screenshot` renditions centre-crop to 16:9,
+  where `t_1080p` keeps the whole artwork.
 
 ## Navigation
 

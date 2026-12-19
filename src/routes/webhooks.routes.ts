@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { timingSafeEqual } from '../lib/crypto';
 import { AppError } from '../lib/errors';
 import { logger } from '../lib/logger';
+import { isTimestampFresh } from '../lib/request-freshness';
 import { parse } from '../lib/validate';
 import { rateLimit } from '../middleware/app';
 import type { AppBindings } from '../types';
@@ -13,6 +14,17 @@ import {
 } from '../services/shop2topup-webhook.service';
 
 const routes = new Hono<AppBindings>();
+
+let weakAuthWarned = false;
+
+/** One log line per isolate so a deployment with neither control enabled is visible. */
+function warnWeakAuthOnce(): void {
+  if (weakAuthWarned) return;
+  weakAuthWarned = true;
+  logger.warn('sms.webhook_weak_auth', {
+    hint: 'Neither MACRODROID_IP_ALLOWLIST nor MACRODROID_REQUIRE_FRESHNESS limits this webhook',
+  });
+}
 
 const smsSchema = z.object({
   sender: z.string().trim().min(1).max(80),
@@ -44,6 +56,22 @@ routes.post('/macrodroid', rateLimit({ name: 'webhook.macrodroid', limit: 120, w
   if (!provided || !(await timingSafeEqual(provided, secret))) {
     logger.warn('sms.webhook_bad_secret', { ip, requestId: c.get('requestId') });
     throw new AppError('UNAUTHENTICATED', 'Invalid gateway secret');
+  }
+
+  // Freshness guard (not replay protection): a stale timestamp is rejected before
+  // the body is read. A modified body with a fresh timestamp is still accepted;
+  // external_id dedupe + the payment CAS prevent a double confirmation.
+  // Enabled per deployment (MACRODROID_REQUIRE_FRESHNESS).
+  if (config.macrodroid.requireFreshness) {
+    const timestamp = c.req.header('x-sms-timestamp');
+    if (!isTimestampFresh(timestamp, config.macrodroid.freshnessToleranceSeconds)) {
+      logger.warn('sms.webhook_stale', { ip, requestId: c.get('requestId'), hasTimestamp: Boolean(timestamp) });
+      throw new AppError('UNAUTHENTICATED', 'Missing or stale request timestamp');
+    }
+  }
+
+  if (!config.macrodroid.requireFreshness && config.macrodroid.ipAllowlist.length === 0) {
+    warnWeakAuthOnce();
   }
 
   const rawBody = await c.req.text();

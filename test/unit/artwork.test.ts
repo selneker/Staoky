@@ -59,11 +59,20 @@ describe('pickArtwork', () => {
     expect(entry.iconImage).toBe('https://images.igdb.com/igdb/image/upload/t_cover_big/cov1.jpg');
   });
 
-  it('refuses to choose between two exact names', () => {
-    const entry = pickArtwork('Free Fire', [game({ id: 1, name: 'Free Fire' }), game({ id: 2, name: 'free fire' })]);
-    expect(entry.status).toBe('needs_review');
-    expect(entry.coverImage).toBeNull();
-    expect(entry.candidates).toEqual(['Free Fire', 'free fire']);
+  it('treats two records with the same name as one title, and takes the fuller one', () => {
+    const entry = pickArtwork('Free Fire', [
+      game({ id: 1, name: 'Free Fire' }),
+      game({ id: 2, name: 'free fire', cover: { image_id: 'cov' }, artworks: [{ image_id: 'art' }] }),
+    ]);
+    expect(entry.status).toBe('verified');
+    expect(entry.igdbGameId).toBe(2);
+    expect(entry.coverImage).toBe('https://images.igdb.com/igdb/image/upload/t_1080p/art.jpg');
+    expect(entry.iconImage).toBe('https://images.igdb.com/igdb/image/upload/t_cover_big/cov.jpg');
+  });
+
+  it('records how the record was found', () => {
+    const entry = pickArtwork('Free Fire', [game({})], undefined, 'alias');
+    expect(entry.lookup).toBe('alias');
   });
 
   it('flags a near miss for a human instead of using its picture', () => {

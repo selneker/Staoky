@@ -112,6 +112,43 @@ describe('top-up flow', () => {
     expect(order?.status).toBe('AWAITING_PAYMENT');
   });
 
+  it('never manual-matches an SMS whose transfer is lower than the expected amount', async () => {
+    const session = await registerCustomer();
+    await startPremiumTrial(session.token);
+    const created = await createVerifiedOrder(session);
+    const adminToken = await adminSession();
+
+    const ingested = await sendSms(
+      orangeSms({
+        amount: created.order.totalMga - 1000,
+        reference: 'ST-NOPE01',
+        transId: 'PP261213.1010.8888',
+      }),
+    );
+    expect(ingested.body.status).toBe('UNMATCHED');
+
+    const events = await api<{ events: Array<{ id: string; status: string; paymentId: string | null }> }>(
+      '/v1/admin/payment-events?status=UNMATCHED',
+      { token: adminToken },
+    );
+    expect(events.status).toBe(200);
+    const event = events.body.events.find((row) => row.paymentId === null)!;
+    expect(event).toBeTruthy();
+
+    const [payment] = await db.select().from(payments).where(eq(payments.reference, created.payment.reference));
+    const matched = await api<{ error: { code: string } }>(`/v1/admin/payment-events/${event.id}/match`, {
+      token: adminToken,
+      body: { paymentId: payment!.id },
+    });
+    expect(matched.status).toBe(409);
+    expect(matched.body.error.code).toBe('CONFLICT');
+
+    const [stillPending] = await db.select().from(payments).where(eq(payments.id, payment!.id));
+    expect(stillPending?.status).toBe('PENDING');
+    const [order] = await db.select().from(orders).where(eq(orders.id, created.order.id));
+    expect(order?.status).toBe('AWAITING_PAYMENT');
+  });
+
   it('matches by payer phone and exact amount when no reference code is written', async () => {
     const session = await registerCustomer('0341234567');
     await startPremiumTrial(session.token);

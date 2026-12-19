@@ -1,10 +1,9 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { AppError } from '../lib/errors';
-import { paymentInstructions } from '../lib/payment-instructions';
+import { paymentInstructionsFor } from '../lib/payment-instructions';
 import { parseJson } from '../lib/validate';
-import { rateLimit, setSessionCookie } from '../middleware/app';
-import { requestChallenge, verifyOtp } from '../services/auth.service';
+import { currentCustomer, rateLimit, requireCustomer } from '../middleware/app';
+import { requestChallenge } from '../services/auth.service';
 import { createOrder } from '../services/orders.service';
 import { loadEffectiveConfig } from '../services/settings.service';
 import { loadEntitlement } from '../services/subscriptions.service';
@@ -17,8 +16,6 @@ const requestSchema = z.object({ email: emailSchema });
 const requirementsSchema = z.record(z.string().max(40), z.string().max(200)).optional();
 
 const completeSchema = z.object({
-  email: emailSchema,
-  code: z.string().trim().regex(/^\d{6}$/, 'The code is six digits'),
   productId: z.uuid(),
   playerId: z.string().trim().min(1).max(64),
   requirements: requirementsSchema,
@@ -36,8 +33,10 @@ function meta(c: { req: { header: (name: string) => string | undefined } }, requ
 }
 
 /**
- * Checkout asks for the email only here, after the game, package and player ID
- * are chosen. It sends the same OTP as `/v1/auth/request`; no account exists yet.
+ * Deprecated email-at-checkout helper, kept as an alias of `/v1/auth/request`.
+ * It only sends an OTP; no account, session or order is created. New clients
+ * sign in through `/v1/auth/request` + `/v1/auth/verify` and order through
+ * `/v1/orders`.
  */
 routes.post('/start', rateLimit({ name: 'checkout.start', limit: 10, windowSeconds: 600 }), async (c) => {
   const body = await parseJson(c.req.raw, requestSchema);
@@ -50,37 +49,29 @@ routes.post('/start', rateLimit({ name: 'checkout.start', limit: 10, windowSecon
 });
 
 /**
- * Verifies the emailed code (creating the account and a session on the first
- * success), then confirms the order and returns the Orange Money instructions.
+ * Authenticated order-creation alias for the old checkout completion step.
  *
- * No cookie is read here: the code in the body is the proof, so a cross-site
- * request cannot drive this endpoint even if the browser holds a session.
+ * The guest path is closed: no email/code is accepted, no account or session
+ * is created, and the caller must already hold a customer session. Membership
+ * and order checks are the same as `POST /v1/orders`, so the identity always
+ * comes from the session cookie/bearer token, never from the body.
  */
+routes.use('/complete', requireCustomer);
 routes.post('/complete', rateLimit({ name: 'checkout.complete', limit: 20, windowSeconds: 600 }), async (c) => {
   const ctx = { db: c.get('db'), config: c.get('config') };
+  const customer = currentCustomer(c);
   const body = await parseJson(c.req.raw, completeSchema);
 
-  const auth = await verifyOtp(
-    ctx,
-    { email: body.email, code: body.code, purpose: 'CUSTOMER' },
-    meta(c, c.get('requestId')),
-  );
-  if (auth.subjectType !== 'CUSTOMER') throw new AppError('UNAUTHENTICATED', 'This is not a customer sign-in');
-  // Set the cookie before the order is attempted: the account is proven, and the
-  // customer keeps the session even when the next step (membership) is missing.
-  setSessionCookie(c, 'CUSTOMER', auth.session.token, auth.session.expiresAt);
-
-  const entitlement = await loadEntitlement(ctx.db, auth.customer.id);
+  const entitlement = await loadEntitlement(ctx.db, customer.id);
   if (!entitlement?.active) {
     return c.json({
       status: 'membership_required' as const,
-      customer: auth.customer,
-      session: { expiresAt: auth.session.expiresAt },
+      customer,
       membership: { active: false, status: entitlement?.status ?? null },
     });
   }
 
-  const result = await createOrder(ctx, auth.customer.id, {
+  const result = await createOrder(ctx, customer.id, {
     productId: body.productId,
     playerId: body.playerId,
     requirements: body.requirements,
@@ -99,7 +90,7 @@ routes.post('/complete', rateLimit({ name: 'checkout.complete', limit: 20, windo
   return c.json(
     {
       status: 'order_created' as const,
-      customer: auth.customer,
+      customer,
       order: {
         id: result.order.id,
         orderNumber: result.order.orderNumber,
@@ -120,12 +111,9 @@ routes.post('/complete', rateLimit({ name: 'checkout.complete', limit: 20, windo
           }
         : null,
       instructions: payment
-        ? paymentInstructions(ctx.config, {
+        ? paymentInstructionsFor(ctx.config, payment, {
             number: effective.orangeMoneyNumber,
             name: effective.orangeMoneyName,
-            amountMga: payment.expectedAmountMga,
-            reference: payment.reference,
-            expiresAt: payment.expiresAt,
           })
         : null,
       reused: result.reused,

@@ -5,7 +5,7 @@ import { createDb } from '../db/client';
 import { loadConfig, type AppConfig, type Env } from '../env';
 import { AppError, isAppError } from '../lib/errors';
 import { logger } from '../lib/logger';
-import { checkRateLimit } from '../lib/rate-limit';
+import { checkRateLimit, checkRateLimitKv, type RateLimitResult } from '../lib/rate-limit';
 import { authenticateAdmin, authenticateCustomer, isUniqueViolation } from '../services/auth.service';
 import type { AdminIdentity, AppBindings, CustomerIdentity, SessionScope } from '../types';
 
@@ -185,7 +185,21 @@ export function rateLimit(input: {
   return async (c, next) => {
     const ip = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? 'unknown';
     const key = `${input.name}:${input.key?.(c) ?? ip}`;
-    const result = checkRateLimit(key, input.limit, input.windowSeconds);
+    let result: RateLimitResult = checkRateLimit(key, input.limit, input.windowSeconds);
+    const kv = c.env.RATE_LIMIT_KV;
+    if (kv) {
+      try {
+        const distributed = await checkRateLimitKv(kv, key, input.limit, input.windowSeconds);
+        // Either layer can refuse; both must allow.
+        if (!distributed.allowed) result = distributed;
+      } catch (error) {
+        // A KV outage must not take the API down: the in-memory layer still applies.
+        logger.warn('rate_limit.kv_failed', {
+          name: input.name,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
     c.header('X-RateLimit-Limit', String(input.limit));
     c.header('X-RateLimit-Remaining', String(result.remaining));
     if (!result.allowed) {

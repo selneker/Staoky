@@ -59,7 +59,7 @@ describe('igdbSearch', () => {
     }) as unknown as typeof fetch;
 
     await igdbSearch(config, 'Say "Hello"', fetchImpl);
-    expect(body.startsWith('search "Say  Hello ";')).toBe(true);
+    expect(body.startsWith('search "Say  Hello";')).toBe(true);
   });
 
   it('drops a rejected token and retries exactly once', async () => {

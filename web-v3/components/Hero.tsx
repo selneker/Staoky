@@ -1,16 +1,18 @@
-'use client';
-
 import Link from 'next/link';
-import { useState } from 'react';
+import { HeroGlyph } from '@/components/HeroGlyph';
 import { number } from '@/lib/format';
 import type { ReviewSummary } from '@/components/Reviews';
 
-/** A canonical game the strip can show: the real ones, with local artwork. */
+/** A canonical game the hero shows: the real one, with its artwork. */
 export interface HeroGame {
   code: string;
   name: string;
   slug: string;
+  genre: string;
+  /** Landscape artwork for the showcase card, at the rendition a card needs. */
   art: string;
+  /** Square artwork for the mark that turns inside the title. */
+  icon: string;
 }
 
 function Star({ off }: { off?: boolean }) {
@@ -21,34 +23,28 @@ function Star({ off }: { off?: boolean }) {
   );
 }
 
-function ToggleIcon({ paused }: { paused: boolean }) {
-  if (paused) {
-    return (
-      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
-        <path d="M9 6.2l9.2 5.8-9.2 5.8z" />
-      </svg>
-    );
-  }
-
+/** One line of the title, with a turning mark between its two halves. */
+function TitleLine({
+  before,
+  after,
+  marks,
+  slot,
+}: {
+  before: string;
+  after: string;
+  marks: string[];
+  slot: number;
+}) {
+  // The spaces around and after the mark are real text: without them the
+  // heading would read "Rechargezvos jeuxen quelques secondes" to a screen
+  // reader, which skips the hidden mark.
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false">
-      <path d="M9.5 6.5v11M14.5 6.5v11" />
-    </svg>
-  );
-}
-
-function LogoGroup({ games, hidden }: { games: HeroGame[]; hidden?: boolean }) {
-  return (
-    <ul className="hero-marquee-group" aria-hidden={hidden || undefined}>
-      {games.map((game) => (
-        <li key={`${game.slug}-${hidden ? 'b' : 'a'}`}>
-          <Link href={`/games/${game.code}`} tabIndex={hidden ? -1 : undefined}>
-            <img src={game.art} alt="" width={26} height={26} loading="lazy" decoding="async" />
-            <span>{game.name}</span>
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <span className="hero-line">
+      {before}{' '}
+      {marks.length > 0 ? <HeroGlyph images={marks} slot={slot} /> : null}
+      {' '}
+      {after}{' '}
+    </span>
   );
 }
 
@@ -63,22 +59,25 @@ export function Hero({
   gameCount: number;
   packCount: number;
 }) {
-  const [paused, setPaused] = useState(false);
   const filled = Math.round(summary.average ?? 0);
+  // The games split between the two title lines, so each mark turns through half.
+  const half = Math.ceil(games.length / 2);
 
   return (
     <section className="hero" aria-labelledby="hero-title">
-      <div className="hero-glow" aria-hidden="true" />
-
       <div className="hero-body">
         <h1 className="hero-title" id="hero-title">
-          Rechargez vos jeux
-          <br />
-          en <em>quelques secondes</em>
+          <TitleLine before="Rechargez" after="vos jeux" marks={games.slice(0, half).map((game) => game.icon)} slot={0} />
+          <TitleLine
+            before="en"
+            after="quelques secondes"
+            marks={games.slice(half).map((game) => game.icon)}
+            slot={1}
+          />
         </h1>
 
         <p className="hero-lead">
-          Diamants, UC, CP et gemmes livrés sur votre identifiant. Prix en ariary, paiement
+          Diamants, UC, CP et gemmes livrés sur votre identifiant. <br />
           Orange Money ou MVola, sans carte bancaire.
         </p>
 
@@ -105,36 +104,29 @@ export function Hero({
         </div>
       </div>
 
-      <div className="hero-strip">
-        <p className="hero-strip-label">
-          <span className="hero-rule" aria-hidden="true" />
-          {gameCount} jeux · {number(packCount)} packs au catalogue
-          <span className="hero-rule" aria-hidden="true" />
-        </p>
+      {games.length > 0 ? (
+        <div className="hero-well">
+          <div className="hero-sheet">
+            <p className="hero-sheet-label">
+              {gameCount} jeux · {number(packCount)} packs au catalogue
+            </p>
 
-        <div className="hero-marquee-row">
-          <div className="hero-marquee">
-            <div className="hero-marquee-track" data-paused={paused || undefined}>
-              <LogoGroup games={games} />
-              <LogoGroup games={games} hidden />
-            </div>
+            <ul className="hero-games">
+              {games.map((game) => (
+                <li key={game.slug}>
+                  <Link className="hero-game" href={`/games/${game.code}`}>
+                    <span className="hero-game-art">
+                      <img src={game.art} alt="" width={416} height={234} loading="lazy" decoding="async" />
+                    </span>
+                    <span className="hero-game-name">{game.name}</span>
+                    <span className="hero-game-genre">{game.genre}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </div>
-          <button
-            className="hero-marquee-toggle"
-            type="button"
-            aria-pressed={paused}
-            onClick={() => setPaused((value) => !value)}
-          >
-            <ToggleIcon paused={paused} />
-            <span className="sr-only">
-              {paused ? 'Reprendre le défilement des jeux' : 'Mettre le défilement des jeux en pause'}
-            </span>
-          </button>
-          <span className="sr-only" aria-live="polite">
-            {paused ? 'Défilement des jeux en pause' : 'Défilement des jeux repris'}
-          </span>
         </div>
-      </div>
+      ) : null}
     </section>
   );
 }
