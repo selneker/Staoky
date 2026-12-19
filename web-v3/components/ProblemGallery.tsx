@@ -144,6 +144,19 @@ export function ProblemGallery({ themes }: { themes: GalleryTheme[] }) {
     if (reduced && active) setTyped(active.name);
   }, [reduced, active]);
 
+  // Warm the next family's art: the 600 ms swap must not land on empty cards.
+  useEffect(() => {
+    if (!active || !inView || reduced || count < 2) return;
+    for (const game of themes[(theme + 1) % count].games) {
+      const med = medCover(game.cover);
+      for (const src of [game.cover, med, game.poster, game.icon]) {
+        if (!src) continue;
+        const image = new Image();
+        image.src = src;
+      }
+    }
+  }, [active, theme, inView, reduced, count, themes]);
+
   if (!active) return null;
 
   return (
