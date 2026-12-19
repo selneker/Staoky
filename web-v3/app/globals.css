@@ -364,467 +364,416 @@ svg {
 }
 
 /* ------------------------------ header ---------------------------- */
-/* fourmula.ai header: the brand on the left, one floating pill in the middle
-   (menu, theme, scroll progress) and the account + CTA on the right. The pill
-   opens into the menu panel: the panel starts at the pill's exact size and
-   grows out of it, 420 ms out / 300 ms back. Colours are the reference's:
-   near-black pill on a light page, #d9d9d9 panel, and the inverted pair in
-   dark mode. */
+/* Navigation measured on mobbin.com (2026-12-19): a sticky translucent bar
+   92 px tall that shrinks to 68 px with a hairline once the page scrolls,
+   logo and three 16 px semibold links on a 16-column grid (left), the theme
+   icon and a text sign-in on the right. Below 768 px it becomes the logo and
+   the two-line burger; opening it shows the full-screen sheet with grouped
+   links, a Commencer pill next to the X and the Se connecter pill at the
+   bottom. Colours are Staoky's tokens. */
 
-.app-site-header {
-  --hd-pill-h: 40px;
-  --hd-gutter: 27px;
-  --hd-offset: -10px;
-  --hd-ease: cubic-bezier(0.16, 1, 0.3, 1);
-  --hd-pill: #020108;
-  --hd-pill-fg: #ffffff;
-  --hd-chip: rgba(255, 255, 255, 0.2);
-  --hd-panel: #d9d9d9;
-  --hd-panel-fg: #020108;
-  --hd-label: rgba(2, 1, 8, 0.68);
-  --hd-line: rgba(2, 1, 8, 0.2);
-  --hd-ring: rgba(2, 1, 8, 0.2);
-  --hd-cta: #020108;
-  --hd-cta-fg: #ffffff;
-
+.mob-header {
+  --mob-h: 92px;
+  --mob-gutter: 20px;
+  --mob-ease: cubic-bezier(0.16, 1, 0.3, 1);
   position: sticky;
   top: 0;
   z-index: 30;
-  width: 100%;
-  padding: 20px var(--hd-gutter);
-  background: transparent;
+  height: 92px;
   font-family: var(--ui-font);
+  pointer-events: none;
 }
 
-:root[data-theme='dark'] .app-site-header {
-  --hd-pill: #272727;
-  --hd-panel: #1a1a1a;
-  --hd-panel-fg: #ffffff;
-  --hd-label: rgba(255, 255, 255, 0.68);
-  --hd-line: rgba(255, 255, 255, 0.2);
-  --hd-ring: rgba(255, 255, 255, 0.2);
-  --hd-cta: #ffffff;
-  --hd-cta-fg: #0a0a0a;
+.mob-nav {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: var(--mob-h);
+  background: color-mix(in srgb, var(--canvas) 90%, transparent);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  border-bottom: 1px solid transparent;
+  pointer-events: auto;
+  transition:
+    height 0.2s var(--mob-ease),
+    border-color 0.2s ease;
 }
 
-.site-header {
+.mob-header[data-scrolled='true'] {
+  --mob-h: 68px;
+}
+
+.mob-header[data-scrolled='true'] .mob-nav {
+  border-bottom-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+.mob-desktop {
+  display: none;
+}
+
+.mob-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  column-gap: 20px;
+  align-items: center;
+  width: 100%;
+  max-width: 1728px;
+  margin: 0 auto;
+  padding: 0 var(--mob-gutter);
+}
+
+.mob-left {
+  grid-column: 1 / span 5;
+  display: flex;
+  align-items: center;
+  gap: 32px;
+}
+
+.mob-brand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: 44px;
+  padding: 0 12px;
+  margin: 0 -12px;
+  transition: opacity 0.15s ease-out;
+}
+
+.mob-brand:hover {
+  opacity: 0.8;
+}
+
+.mob-links {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.mob-link {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 12px;
+  margin: 0 -12px;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.15s ease-out;
+}
+
+.mob-link:hover {
+  color: var(--secondary);
+}
+
+.mob-right {
+  grid-column: 6 / span 3;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.mob-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+  transition: color 0.15s ease-out;
+}
+
+.mob-icon:hover {
+  color: var(--secondary);
+}
+
+.mob-theme-sun {
+  display: none;
+}
+
+:root[data-theme='dark'] .mob-theme-moon {
+  display: none;
+}
+
+:root[data-theme='dark'] .mob-theme-sun {
+  display: block;
+}
+
+.mob-login {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 16px;
+  margin-right: -16px;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.15s ease-out;
+}
+
+.mob-login:hover {
+  color: var(--secondary);
+}
+
+/* mobile bar: logo left, Commencer pill (open only) + two-line burger right */
+
+.mob-mobile-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  height: var(--hd-pill-h);
-  position: relative;
+  height: var(--mob-h);
+  padding: 0 var(--mob-gutter);
 }
 
-.header-left {
+.mob-mobile-actions {
   display: flex;
   align-items: center;
-  height: var(--hd-pill-h);
+  gap: 8px;
+  margin-right: -4px;
 }
 
-.header-brand {
+.mob-cta {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: none;
-  transition: opacity 0.2s;
-}
-
-.header-brand:hover {
-  opacity: 0.64;
-}
-
-/* the mark is a near-black tile: on the dark canvas the tile disappears and the
-   light glyph is what reads, so it is deliberately not inverted */
-
-/* the pill, and the panel that grows out of it */
-
-.hd-center {
-  position: absolute;
-  left: 50%;
-  top: 0;
-  transform: translateX(-50%);
-}
-
-.hd-pill {
-  position: relative;
-  z-index: 2;
-  display: inline-flex;
-  align-items: center;
-  gap: 20px;
-  height: var(--hd-pill-h);
-  padding: 0 6.6px;
+  height: 44px;
+  padding: 0 16px;
   border-radius: 999px;
-  background: var(--hd-pill);
-  color: var(--hd-pill-fg);
-  font-size: 14px;
-  line-height: 1;
+  background: var(--ink);
+  color: var(--canvas);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+  white-space: nowrap;
+  animation: mob-cta-in 0.2s var(--mob-ease) both;
 }
 
-.hd-menu {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 100%;
-  padding-left: 6.6px;
-  color: inherit;
-  transition: opacity 0.2s;
+@keyframes mob-cta-in {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: scale(1);
+  }
 }
 
-.hd-menu:hover {
-  opacity: 0.64;
-}
-
-.hd-bars {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 5px;
-  width: 22px;
-  height: 22px;
+.mob-burger {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
   flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
 }
 
-.hd-bars i {
+.mob-burger-icon {
+  position: relative;
   display: block;
-  width: 100%;
-  height: 1px;
+  width: 28px;
+  height: 28px;
+}
+
+.mob-burger-icon i {
+  position: absolute;
+  left: 4px;
+  top: 13px;
+  width: 20px;
+  height: 2px;
+  border-radius: 999px;
   background: currentColor;
-  transition: transform 0.34s var(--hd-ease);
+  transition: transform 0.2s var(--mob-ease);
 }
 
-.hd-bars i:first-child {
-  transform: translateY(-3px);
+.mob-burger-icon i:first-child {
+  transform: translateY(-4.5px);
 }
 
-.hd-bars i:last-child {
-  transform: translateY(3px);
+.mob-burger-icon i:last-child {
+  transform: translateY(4.5px);
 }
 
-.hd-menu[aria-expanded='true'] .hd-bars i:first-child {
+.mob-burger[aria-expanded='true'] .mob-burger-icon i:first-child {
   transform: rotate(45deg);
 }
 
-.hd-menu[aria-expanded='true'] .hd-bars i:last-child {
+.mob-burger[aria-expanded='true'] .mob-burger-icon i:last-child {
   transform: rotate(-45deg);
 }
 
-.hd-menu-label {
-  display: block;
-  flex: none;
-  width: 46px;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  white-space: nowrap;
+/* full-screen sheet */
+
+.mob-sheet {
+  position: fixed;
+  top: var(--mob-h);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas);
+  color: var(--ink);
+  pointer-events: auto;
 }
 
-.hd-theme {
+.mob-sheet-scroll {
   display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  flex: none;
-  border: 1px solid var(--hd-chip);
-  border-radius: 999px;
-  color: inherit;
-  transition: border-color 0.2s;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 16px 20px;
+  align-content: start;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 16px var(--mob-gutter);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
-.hd-theme:hover {
-  border-color: rgba(255, 255, 255, 0.65);
+.mob-group {
+  grid-column: 1 / -1;
 }
 
-.hd-sun {
-  display: none;
-}
-
-:root[data-theme='dark'] .hd-sun {
-  display: block;
-}
-
-:root[data-theme='dark'] .hd-theme-moon {
-  display: none;
-}
-
-.hd-prc {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 32px;
-  flex: none;
-  border-radius: 999px;
-  background: var(--hd-chip);
-  font-size: inherit;
-  font-variant-numeric: tabular-nums;
+.mob-group-label {
+  margin: 0;
+  padding: 8px 0;
+  color: var(--secondary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
   letter-spacing: -0.02em;
 }
 
-.header-right {
+.mob-group-links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mob-group-link {
   display: flex;
   align-items: center;
-  gap: 8.6px;
+  padding: 4px 0;
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 26px;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+  transition: color 0.15s ease-out;
 }
 
-.hd-account {
+.mob-group-link:hover {
+  color: var(--secondary);
+}
+
+.mob-sheet-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px var(--mob-gutter) calc(12px + env(safe-area-inset-bottom, 0px));
+}
+
+.mob-theme {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
   flex: none;
-  border: 1px solid var(--hd-ring);
+  padding: 0;
+  border: 0;
   border-radius: 999px;
-  color: var(--hd-pill);
-  transition: border-color 0.2s;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+  cursor: pointer;
 }
 
-.hd-account:hover {
-  border-color: currentColor;
-}
-
-.hd-cta {
+.mob-sheet-login {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: var(--pill-h-sm);
+  flex: 1 1 auto;
+  height: 44px;
   padding: 0 16px;
   border-radius: 999px;
-  background: var(--hd-cta);
-  color: var(--hd-cta-fg);
-  font-size: var(--pill-font-size);
-  font-weight: var(--pill-font-weight);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
   letter-spacing: -0.02em;
-  white-space: nowrap;
-  transition: opacity 0.2s;
+  text-decoration: none;
 }
 
-.hd-cta:hover {
-  opacity: 0.82;
-}
-
-/* the panel behind the pill */
-
-.hd-panel {
-  position: absolute;
-  left: 50%;
-  top: var(--hd-offset);
-  z-index: 1;
-  transform: translateX(-50%);
-  height: 40px;
-  overflow: hidden;
-  border-radius: 26.6px;
-  background: var(--hd-panel);
-  color: var(--hd-panel-fg);
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    width 0.3s var(--hd-ease),
-    height 0.3s var(--hd-ease),
-    opacity 0.1s ease 0.2s,
-    visibility 0s linear 0.3s;
-}
-
-.hd-panel[data-open='true'] {
-  opacity: 1;
-  visibility: visible;
-  transition:
-    width 0.42s var(--hd-ease),
-    height 0.42s var(--hd-ease),
-    opacity 0.1s ease,
-    visibility 0s;
-}
-
-.hd-panel-inner {
-  padding: 83px 17px 33px;
-  max-height: calc(100dvh - 24px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
-}
-
-.hd-panel-inner::-webkit-scrollbar {
-  display: none;
-}
-
-.hd-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8.6px;
-  opacity: 0;
-  transition: opacity 0.2s ease;
-}
-
-.hd-panel[data-open='true'] .hd-section {
-  opacity: 1;
-  transition: opacity 0.24s ease calc(0.12s + var(--i) * 0.045s);
-}
-
-.hd-section + .hd-section {
-  margin-top: 40px;
-}
-
-.hd-section--lined {
-  padding-top: 20px;
-  border-top: 1px solid var(--hd-line);
-}
-
-.hd-section-label {
-  font-size: 11px;
-  line-height: 1.36;
-  letter-spacing: -0.01em;
-  color: var(--hd-label);
-}
-
-.hd-links {
-  display: flex;
-  flex-direction: column;
-  gap: 2.66px;
-}
-
-.hd-link {
-  display: block;
-  height: 1.5em;
-  color: var(--hd-panel-fg);
-  font-size: 20px;
-  font-weight: 500;
-  line-height: 1.5;
-  letter-spacing: -0.008em;
-}
-
-.hd-link--sm {
-  font-size: 12px;
-}
-
-/* The label carries a drawn underline instead of a rolling copy: it wipes in from
-   the right on hover and stays under the text while the finger holds it. */
-.hd-label {
-  display: inline-block;
-  padding-bottom: 2px;
-  background-image: linear-gradient(currentColor, currentColor);
-  background-repeat: no-repeat;
-  background-position: bottom right;
-  background-size: 0 2px;
-  transition: background-size 0.3s var(--hd-ease);
-}
-
-.hd-link:hover .hd-label,
-.hd-link:active .hd-label,
-.hd-link:focus-visible .hd-label {
-  background-position: bottom left;
-  background-size: 100% 2px;
-}
-
-/* tighter ring inside the header capsules */
-.hd-pill :focus-visible,
-.header-right :focus-visible,
-.hd-auth :focus-visible,
-.hd-link:focus-visible {
-  outline-offset: 2px;
-}
-
-.hd-auth {
-  display: none;
-  align-items: center;
-  gap: 8.6px;
-  margin-top: 40px;
-}
-
-.hd-auth .hd-cta {
-  flex: 1;
-  height: 44px;
-}
-
-.hd-auth .hd-account {
-  width: 44px;
-  height: 44px;
-}
-
-@media (max-width: 767px) {
-  /* The lock goes on the root, never the body: on the body it made the body the
-     scroll container, and the sticky header then left the viewport with the menu
-     (opened at the footer, the panel appeared off-screen). The root keeps the
-     scroll position and the header pinned.
-     shortcut: iOS Safari may still rubber-band the page under the menu; upgrade to
-     a position:fixed body lock if it shows up on an iPhone. */
-  html.hd-locked {
-    overflow: hidden;
+@media (min-width: 768px) {
+  .mob-desktop {
+    display: block;
   }
 
-  .app-site-header {
-    --hd-gutter: 16px;
-    --hd-offset: -6px;
-    padding: 16px var(--hd-gutter);
-  }
-
-  .hd-center {
-    left: auto;
-    right: 0;
-    transform: none;
-  }
-
-  .header-right {
+  .mob-mobile-bar,
+  .mob-sheet {
     display: none;
   }
+}
 
-  .hd-auth {
-    display: flex;
+@media (min-width: 1200px) {
+  .mob-grid {
+    grid-template-columns: repeat(16, minmax(0, 1fr));
   }
 
-  .hd-panel {
-    border-radius: 32px;
+  .mob-left {
+    grid-column: 2 / span 6;
+  }
+
+  .mob-right {
+    grid-column: 8 / span 8;
   }
 }
 
-@media (max-width: 520px) {
-  .app-site-header {
-    --hd-pill-h: 48px;
+@media (min-width: 1440px) {
+  .mob-left {
+    grid-column: 3 / span 6;
   }
 
-  .hd-pill {
-    gap: 24px;
-    padding: 0 8px;
-    font-size: 16px;
-  }
-
-  .hd-menu {
-    padding-left: 8px;
-  }
-
-  .hd-bars {
-    width: 26px;
-    height: 26px;
-  }
-
-  .hd-menu-label {
-    width: 52px;
-  }
-
-  .hd-theme {
-    width: 32px;
-    height: 32px;
-  }
-
-  .hd-prc {
-    width: 56px;
-    height: 32px;
-  }
-
-  .hd-link {
-    font-size: 17px;
+  .mob-right {
+    grid-column: 9 / span 6;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hd-panel,
-  .hd-panel[data-open='true'],
-  .hd-section,
-  .hd-panel[data-open='true'] .hd-section,
-  .hd-label,
-  .hd-bars i {
+  .mob-nav,
+  .mob-burger-icon i,
+  .mob-cta {
     transition-duration: 1ms;
-    transition-delay: 0s;
+    animation-duration: 1ms;
   }
 }
+
 /* ------------------------------ page shell ------------------------ */
 
 .homepage {
@@ -4776,7 +4725,7 @@ svg {
 /* Split-screen sign-in adapted from Mobbin's login flow to Staoky's tokens:
    ink type on canvas, oat surfaces, game art carrying the colour. */
 
-body:has(.auth-split) .app-site-header,
+body:has(.auth-split) .mob-header,
 body:has(.auth-split) .sm-site-footer {
   display: none;
 }

@@ -101,28 +101,24 @@ and rebuilt with Staoky's tokens: `components/Hero.tsx` (a server component),
 
 ## Navigation
 
-The header is three separate things, with no overlap between them: the brand on
-the left, the **bottom bar** in the middle, the account action on the right.
+The header is the bar measured on **mobbin.com** (2026-12-19) and rebuilt with
+Staoky's tokens (`components/Header.tsx`):
 
-- **Middle** — the designbookmark *bottom bar* (`components/BottomBar.tsx`),
-  rebuilt in React with its springs: the label width opens and closes at
-  300/26, the icon squashes to 0.72 and pops back at 520/14, and the highlight
-  follows the selected tab's live box at 340/28. Tabs: Accueil, Jeux, Suivi,
-  Tarifs (`/plans`). The FAQ leaves the bar but stays on the home page and is
-  linked from the footer (`/#faq`).
-  Arrow keys, Home/End and a roving tabindex are added on top of the demo.
-- **Left** — the Staoky mark, linking home.
-- **Right** — the theme toggle and the account action. No account yet, so it
-  reads **Se connecter** and points at `/sign-in`; once a session exists it should
-  switch to the account entry.
-- **Pricing lives in the bar.** `Tarifs` points at `/plans`, which is also
-  reached from the account (`Gérer la formule`); it is listed once in the bar
-  and nowhere else.
-
-Responsive: under 700 px the account action becomes an icon button, under 520 px
-the brand goes, under 480 px the bar drops labels (icons only, 38 px slots) and
-under 360 px the theme toggle goes. Measured at 320, 390, 480, 520, 700, 900 and
-1024 with no overlap between the bar, the brand and the utilities.
+- **Bar** — sticky, 92 px tall on white at 90 % with a 24 px backdrop blur,
+  shrinking to 68 px with a hairline once the page scrolls more than 8 px.
+  A 16-column grid (20 px gutter, 1728 px max): the Staoky mark and three
+  links (Jeux, Tarifs, Suivi) start at column 3; the theme toggle and
+  **Se connecter** end at column 14. Links are 16 px semibold in 44 px hit
+  boxes; the theme icon and sign-in share the right edge.
+- **Mobile** (below 768 px) — the mark on the left and a 20 px two-line burger
+  on the right. Opening it turns the burger into an X, slides in a black
+  **Commencer** pill next to it and covers the page below the bar with a
+  full-screen sheet: grouped links (Boutique, Compte, Aide) at 20 px semibold,
+  a theme toggle and a full-width **Se connecter** pill at the bottom. Escape
+  closes it, scroll locks while open, and the desktop breakpoint closes it.
+- **Routes** — `Jeux` → `/games`, `Tarifs` → `/plans`, `Suivi` →
+  `/orders/ST-4821`, `Se connecter` → `/sign-in`. Auth screens hide the header
+  with `body:has(.auth-split) .mob-header`.
 
 ## Commands
 
