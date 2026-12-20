@@ -1,14 +1,9 @@
 export type PaymentMethod = 'orange' | 'mvola' | 'binance';
 
-const SRC: Partial<Record<PaymentMethod, string>> = {
-  orange: '/payments/orange.png',
-  mvola: '/payments/mvola.svg',
-};
-
 /**
- * The payment marks used across the home: Orange and MVola from the brand
- * files, Binance as a `currentColor` glyph so it stays black on light and
- * white on dark.
+ * The monochrome payment marks used across the home: Orange and MVola are
+ * masked from their brand files and Binance is a `currentColor` glyph, all
+ * in ink so they are black on light and white on dark.
  */
 export function PaymentLogo({
   method,
@@ -39,15 +34,12 @@ export function PaymentLogo({
   }
 
   return (
-    <img
+    <span
       className={className}
       data-payment={method}
-      src={SRC[method]}
-      alt={label ?? ''}
-      width={method === 'orange' ? 256 : 139}
-      height={method === 'orange' ? 256 : 44}
-      loading="lazy"
-      decoding="async"
+      role={label ? 'img' : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
     />
   );
 }
