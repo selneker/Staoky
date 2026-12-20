@@ -1,9 +1,8 @@
-import Link from 'next/link';
 import { Hero } from '@/components/Hero';
 import { TrustedBrands } from '@/components/TrustedBrands';
 import { ProblemGallery } from '@/components/ProblemGallery';
 import { LibraryGrid } from '@/components/LibraryGrid';
-import { OrderScene } from '@/components/OrderScene';
+import { OrderSection } from '@/components/OrderSection';
 import { FinalCta } from '@/components/FinalCta';
 import { Faq } from '@/components/Faq';
 import { Reviews, type PublicReview, type ReviewSummary } from '@/components/Reviews';
@@ -83,6 +82,14 @@ export default async function HomePage() {
     }))
     .filter((theme) => theme.games.length === 8);
 
+  // The demo order follows Free Fire, the catalogue's best-known title; its
+  // IGDB cover is a blank white frame, so the demo uses the repository's art.
+  const demoGame = {
+    name: 'Free Fire',
+    art: '/games/art/free-fire.webp',
+    icon: games.find((game) => game.slug === 'free-fire')?.icon ?? '/games/free-fire.webp',
+  };
+
   return (
     <>
       <Hero games={games.slice(0, HERO_GAMES)} gameCount={gameCount} packCount={packCount} />
@@ -115,19 +122,7 @@ export default async function HomePage() {
 
       <LibraryGrid games={games.slice(0, 6)} gameCount={gameCount} />
 
-      <section className="mb-band" id="suivi">
-        <div className="mb-wrap">
-          <h2 className="mb-title">Une commande, une page.</h2>
-          <div className="mb-showcase">
-            <OrderScene />
-          </div>
-          <div className="mb-actions">
-            <Link className="ghost-pill" href="/orders/ST-4821">
-              Voir une commande
-            </Link>
-          </div>
-        </div>
-      </section>
+      <OrderSection game={demoGame} />
 
       <Reviews reviews={reviews} />
 

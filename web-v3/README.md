@@ -159,11 +159,20 @@ a 1045 px column (`.mb-wrap`). Vertical rhythm 160 px, 80 px below 768 px.
   the top. Each card holds one scene built from the catalogue: three fanned
   game marks (80 px, −12°/0°/12°), a catalogue window with six key-art tiles
   and its sheet, a 160 × 347 game page clipped by the card, the plan stack
-  (Régulier, 9 000 Ar, "Populaire"), the mobile-money sheet (Orange Money,
-  MVola, Airtel Money) and the ST-4821 order steps. It replaces the
+  (Régulier, 9 000 Ar, "Populaire"), the payment sheet (Orange Money,
+  MVola, Binance logos) and the ST-4821 order steps. It replaces the
   "Parcourir par famille de jeu." band; `CategoryTiles` is gone.
-- **Order tracking** (`OrderScene.tsx`): the scene and its chat on a well, as
-  the hero's sheet; edge to edge below 768 px.
+- **Order demo** (`OrderSection.tsx`, `OrderDemo.tsx`): Mobbin's "Give your AI
+  agents access" split, 424 + 108 + 513 px at 1440 px (stacked and centred
+  below 1200 px). Left: the 44/48 title, the 44 px pill with its 14 px note
+  and the three payment logos in a 40 px row under the title (80 px to the
+  marks): Orange Money and MVola from `public/payments/`, Binance as a
+  `currentColor` glyph. Right: a 513 × 513 card on the 6 % wash (radius 24, 40/64
+  padding) running a 15 s loop in code — the ST-4821 question slides in, two
+  statuses scan, then five 210 × 455 order screens (pack, paiement, envoi,
+  livré, reçu) rise with a 70 ms stagger and hold until the reset. It starts
+  in view and stays on the finished order under `prefers-reduced-motion`; the
+  old `OrderScene` is no longer on the home page.
 - **Reviews** (`Reviews.tsx`): one quoted review at 44/48 with its author at the
   right, the others as white cards. With no stored review the band says so.
 - **Surfaces**: `--surface-secondary` (6 %), `--surface-tertiary` (8 %, the

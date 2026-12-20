@@ -1,5 +1,6 @@
 import { ariary } from '@/lib/format';
 import { orderSteps, plans } from '@/data/catalog';
+import { PaymentLogo, type PaymentMethod } from './PaymentLogos';
 
 export interface LibraryGame {
   name: string;
@@ -9,10 +10,10 @@ export interface LibraryGame {
 }
 
 /** The payment methods the checkout offers today. */
-const PAYMENTS = [
-  { name: 'Orange Money', mark: 'OM' },
-  { name: 'MVola', mark: 'MV' },
-  { name: 'Airtel Money', mark: 'AM' },
+const PAYMENTS: { name: string; method: PaymentMethod }[] = [
+  { name: 'Orange Money', method: 'orange' },
+  { name: 'MVola', method: 'mvola' },
+  { name: 'Binance', method: 'binance' },
 ];
 
 /**
@@ -108,7 +109,9 @@ export function LibraryGrid({ games, gameCount }: { games: LibraryGame[]; gameCo
               <span className="mb-library-pay" aria-hidden="true">
                 {PAYMENTS.map((payment, index) => (
                   <span className="mb-library-pay-row" data-on={index === 0 || undefined} key={payment.name}>
-                    <i>{payment.mark}</i>
+                    <i>
+                      <PaymentLogo method={payment.method} />
+                    </i>
                     <b>{payment.name}</b>
                     <s />
                   </span>
